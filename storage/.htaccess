@@ -1,0 +1,8 @@
+# Deny all web access to this folder (second layer; the folder should also be outside the web root).
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>
