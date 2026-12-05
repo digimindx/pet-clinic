@@ -46,7 +46,7 @@ final class Appointments
      * Appointments starting inside [from, to), oldest first.
      * @return list<array<string,mixed>>
      */
-    public function between(int $clinicId, string $fromUtc, string $toUtc, ?int $vetUserId = null): array
+    public function between(int $clinicId, string $fromUtc, string $toUtc, ?int $vetUserId = null, bool $cancelledOnly = false): array
     {
         $sql = 'SELECT a.id, a.starts_at, a.duration_min, a.reason, a.status, a.patient_id, a.owner_id, a.vet_user_id,'
             . ' o.full_name AS owner_name, o.phone_mobile, o.status AS owner_status,'
@@ -55,7 +55,8 @@ final class Appointments
             . ' JOIN owners o ON o.clinic_id = a.clinic_id AND o.id = a.owner_id'
             . ' LEFT JOIN patients p ON p.clinic_id = a.clinic_id AND p.id = a.patient_id'
             . ' LEFT JOIN users u ON u.clinic_id = a.clinic_id AND u.id = a.vet_user_id'
-            . ' WHERE a.clinic_id = ? AND a.starts_at >= ? AND a.starts_at < ?';
+            . ' WHERE a.clinic_id = ? AND a.starts_at >= ? AND a.starts_at < ?'
+            . ($cancelledOnly ? " AND a.status = 'cancelled'" : " AND a.status <> 'cancelled'");
         $params = [$clinicId, $fromUtc, $toUtc];
         if ($vetUserId !== null) {
             // الطبيب يشوف مواعيده هو بس. صفوف قديمة باسم مدير النظام مش بترجع هنا لأن vet_user_id مش بيساوي الطبيب.
@@ -69,11 +70,12 @@ final class Appointments
      * How many appointments start on each clinic day of a range, keyed 'Y-m-d'.
      * @return array<string,int>
      */
-    public function countsByDay(int $clinicId, string $fromUtc, string $toUtc, string $tz, ?int $vetUserId = null): array
+    public function countsByDay(int $clinicId, string $fromUtc, string $toUtc, string $tz, ?int $vetUserId = null, bool $cancelledOnly = false): array
     {
         $out = [];
         $tzObj = new DateTimeZone($tz);
-        $sql = 'SELECT starts_at FROM appointments WHERE clinic_id = ? AND starts_at >= ? AND starts_at < ?';
+        $sql = 'SELECT starts_at FROM appointments WHERE clinic_id = ? AND starts_at >= ? AND starts_at < ?'
+            . ($cancelledOnly ? " AND status = 'cancelled'" : " AND status <> 'cancelled'");
         $params = [$clinicId, $fromUtc, $toUtc];
         if ($vetUserId !== null) {
             $sql .= ' AND vet_user_id = ?';
@@ -87,9 +89,10 @@ final class Appointments
         return $out;
     }
 
-    public function countBetween(int $clinicId, string $fromUtc, string $toUtc, ?int $vetUserId = null): int
+    public function countBetween(int $clinicId, string $fromUtc, string $toUtc, ?int $vetUserId = null, bool $cancelledOnly = false): int
     {
-        $sql = 'SELECT COUNT(*) FROM appointments WHERE clinic_id = ? AND starts_at >= ? AND starts_at < ?';
+        $sql = 'SELECT COUNT(*) FROM appointments WHERE clinic_id = ? AND starts_at >= ? AND starts_at < ?'
+            . ($cancelledOnly ? " AND status = 'cancelled'" : " AND status <> 'cancelled'");
         $params = [$clinicId, $fromUtc, $toUtc];
         if ($vetUserId !== null) {
             $sql .= ' AND vet_user_id = ?';

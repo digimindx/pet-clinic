@@ -45,11 +45,11 @@ $nothing = $q !== ''
   </div>
   <div class="tablewrap"><table class="stack fu">
     <thead>
-      <tr><th>الحيوان</th><th>العميل</th><th>الموبايل</th><th>التطعيم</th><th>آخر جرعة</th><th>الاستحقاق</th><th>آخر تواصل</th><?php if ($canContact): ?><th>تسجيل تواصل</th><?php endif; ?></tr>
+      <tr><th>الحيوان</th><th>العميل</th><th>الموبايل</th><th>التطعيم</th><th>آخر جرعة</th><th>الاستحقاق</th><th>آخر تواصل</th><?php if ($canContact): ?><th>تسجيل تواصل</th><th class="cellact">حجز موعد</th><?php endif; ?></tr>
     </thead>
     <tbody>
     <?php if ($items === []): ?>
-      <tr><td colspan="<?= e($canContact ? '8' : '7') ?>" class="empty"><?= e($nothing) ?></td></tr>
+      <tr><td colspan="<?= e($canContact ? '9' : '7') ?>" class="empty"><?= e($nothing) ?></td></tr>
     <?php else: ?>
       <?php foreach ($items as $row): ?>
         <?php
@@ -82,7 +82,8 @@ $nothing = $q !== ''
             <?php endif; ?>
           </td>
           <?php if ($canContact): ?>
-          <td class="cellform">
+          <td class="cellform" data-label="تسجيل تواصل">
+            <div class="rowactions col">
             <form class="contactform" method="post" action="<?= e(url('/follow-ups/vaccinations/contact')) ?>">
               <?= e(csrf_field()) ?>
               <input type="hidden" name="patient_id" value="<?= e((string)(int)$row['patient_id']) ?>">
@@ -95,6 +96,9 @@ $nothing = $q !== ''
               <input class="in" type="text" name="note" maxlength="500" placeholder="ملاحظة (اختياري)" aria-label="ملاحظة">
               <button class="btn s sm" type="submit">تم التواصل</button>
             </form>
+            </div>
+          </td>
+          <td class="cellact" data-label="حجز موعد">
             <?php if (can('appointment.write')): ?>
               <a class="btn s sm" href="<?= e(url('/appointments/new?owner_id=' . (int)$row['owner_id'] . '&patient_id=' . (int)$row['patient_id'])) ?>">حجز موعد</a>
             <?php endif; ?>

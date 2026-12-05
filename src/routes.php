@@ -95,7 +95,7 @@ return static function (Router $r): void {
 
     // --- المواعيد: شاشة الاستقبال. مفيش أي بيانات طبية هنا، فالصلاحية appointment.write تتدي للاستقبال بأمان.
     $r->get('/appointments', [AppointmentsController::class, 'index'])->perm('appointment.read')
-        ->validate(['date' => ['string', 'max:10']], '/appointments');
+        ->validate(['date' => ['string', 'max:10'], 'show' => ['string', 'max:10']], '/appointments');
     $r->get('/appointments/new', [AppointmentsController::class, 'create'])->perm('appointment.write')
         ->validate(['owner_id' => ['int'], 'patient_id' => ['int'], 'date' => ['string', 'max:10'], 'q' => ['string', 'max:100']], '/appointments');
     // الـ type-ahead بتاع فورم الحجز: اسم العميل/الموبايل بس، وحيوانات العميل المختار. مفيش أي بيانات طبية هنا.

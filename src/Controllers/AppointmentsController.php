@@ -51,14 +51,17 @@ final class AppointmentsController
 
         // الطبيب يشوف مواعيده هو بس. الأدمن والمدير (appointment.read_all) بيشوفوا كل العيادة.
         $scope = appt_scope();
+        // الملغي مش بيظهر مع المواعيد العادية. زرار «ملغي» بيحوّل نفس اليوم لقائمة الملغية.
+        $showCancelled = (string)($req->attrs['input']['show'] ?? '') === 'cancelled';
         [$from, $to] = $this->appointments->dayRange($date->format('Y-m-d'), $tz);
-        $rows = $this->appointments->between($this->cid(), $from, $to, $scope);
+        $rows = $this->appointments->between($this->cid(), $from, $to, $scope, $showCancelled);
 
         // Week strip, Monday first, so the clinic sees the shape of the week without a grid.
         $monday = $date->modify('monday this week');
         [$wFrom] = $this->appointments->dayRange($monday->format('Y-m-d'), $tz);
         [, $wTo] = $this->appointments->dayRange($monday->modify('+6 days')->format('Y-m-d'), $tz);
-        $counts = $this->appointments->countsByDay($this->cid(), $wFrom, $wTo, $tz, $scope);
+        $counts = $this->appointments->countsByDay($this->cid(), $wFrom, $wTo, $tz, $scope, $showCancelled);
+        $cancelledCount = $this->appointments->countBetween($this->cid(), $from, $to, $scope, true);
         $week = [];
         foreach (['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'] as $i => $label) {
             $d = $monday->modify('+' . $i . ' days');
@@ -92,6 +95,8 @@ final class AppointmentsController
             'next' => $date->modify('+1 day')->format('Y-m-d'),
             'week' => $week,
             'items' => $items,
+            'showCancelled' => $showCancelled,
+            'cancelledCount' => $cancelledCount,
             'statusLabels' => Appointments::LABELS,
             'canWrite' => can('appointment.write'),
             'canVisit' => can('visit.write'),

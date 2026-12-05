@@ -1,3 +1,11 @@
+/* خط النظام محليًا: الملفات من /assets/fonts — مفيش أي طلب لـ Google، وسياسة الـ CSP تفضل 'self' */
+@font-face{font-family:'Noto Sans Arabic';font-style:normal;font-weight:100 900;font-display:swap;
+  src:url('/assets/fonts/noto-sans-arabic-arabic.woff2') format('woff2');
+  unicode-range:U+0600-06FF,U+0750-077F,U+0870-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC,U+1EE00-1EEFF;}
+@font-face{font-family:'Noto Sans Arabic';font-style:normal;font-weight:100 900;font-display:swap;
+  src:url('/assets/fonts/noto-sans-arabic-latin.woff2') format('woff2');
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+
 /* ---- اللون: متغيرات في مكان واحد، والمظهر الفاتح/الغامق بيغيّرها بس ---- */
 :root {
   --bg:#f3f5f4; --surface:#ffffff; --surface-2:#eef3f2; --surface-3:#f7f9f8;
@@ -410,8 +418,8 @@ fieldset.systems .check { display:inline-flex; gap:6px; align-items:center; marg
 /* الأدوار والصلاحيات: كروت التصنيفات جنب بعضها (3 / 2 / 1)، وكل صلاحية سطر جوه الكارت.
    الفورم هنا مش محدود بعرض .form، والتصنيف الطويل بياخد كارت أعرض وبعمودين صلاحيات. */
 .perms { max-width: none; }
-.perms .permcards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; margin: 0 0 10px; }
-.perms .permcard { margin: 0; padding: 10px 12px; }
+.perms .permcards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: stretch; margin: 0 0 10px; }
+.perms .permcard { margin: 0; padding: 10px 12px; display: flex; flex-direction: column; }
 .perms .permcard.wide { grid-column: span 2; }
 .perms .permcard.wide .permlist { columns: 2; column-gap: 20px; }
 .perms .permhead { margin: 0 0 6px; padding: 0 0 5px; border-bottom: 2px solid var(--border-strong); font-size: .95rem; color: var(--brand-ink); line-height: 1.3; }
@@ -434,4 +442,120 @@ fieldset.systems .check { display:inline-flex; gap:6px; align-items:center; marg
   .perms .permrow { padding: 7px 0; }
   .perms .permlabel { font-size: .95rem; line-height: 1.45; }
   .perms .permtext .hint { font-size: .78rem; margin-top: 1px; }
+}
+
+/* --- أزرار داخل خلايا الجداول: مجموعة واحدة منسّقة بسطرين ثابتين، مفيش تداخل ولا فرق في ارتفاع الصفوف --- */
+.rowactions{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin:0}
+.rowactions form{display:flex;align-items:center;gap:6px;margin:0;padding:0;border:0;background:none}
+.rowactions .rowlinks{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.rowactions select{width:auto;min-width:92px;max-width:132px;height:30px;padding:0 6px;font-size:.82rem;margin:0}
+.rowactions .btn{margin:0;height:30px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+.rowactions.col{align-items:stretch;gap:8px}
+.rowactions.col form{flex-direction:column;align-items:stretch;gap:6px}
+.rowactions.col select,.rowactions.col .in{width:100%;max-width:none;height:auto;min-height:34px}
+.rowactions.col .btn{width:100%}
+@media (min-width:901px) and (max-width:1100px){
+  table.stack th, table.stack td{padding:9px 7px}
+}
+@media (max-width:900px){
+  .stack td.cellactions{display:block}
+  .stack td.cellactions::before{display:block;margin-bottom:6px}
+}
+@media (max-width:640px){
+  .rowactions{gap:8px;align-items:stretch}
+  .rowactions form{flex-wrap:wrap;gap:8px}
+  .rowactions select{flex:1 1 110px;min-width:0;max-width:none;height:auto;min-height:44px}
+  .rowactions .btn{height:auto;min-height:44px;padding:8px 14px}
+  .rowactions.col{gap:8px}
+}
+
+/* --- الجداول العريضة (8 أعمدة) بتتحول كروت قبل 1100px، عشان مفيش سحب أفقي ولا عمود مقصوص --- */
+@media (max-width:1100px){
+  .stack.fu thead{display:none}
+  .stack.fu, .stack.fu tbody, .stack.fu tr, .stack.fu td{display:block;width:100%}
+  .stack.fu tr{border:1px solid var(--border);border-radius:10px;padding:6px 10px;margin-bottom:10px;background:var(--surface);display:flex;flex-direction:column}
+  .stack.fu td{border:0;padding:5px 0;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;justify-content:space-between;text-align:start}
+  .stack.fu td > div{flex:1 1 auto;min-width:0}
+  .stack.fu td[data-label]::before{content:attr(data-label);color:var(--muted);font-size:12px;flex:none;min-width:76px}
+  .stack.fu td[data-label="الحيوان"]{order:-2}
+  .stack.fu td[data-label="الموبايل"]{order:-1;justify-content:flex-start;padding-bottom:8px}
+  .stack.fu td[data-label="الموبايل"]::before{content:none}
+  .stack.fu td.cellform{display:block}
+  .stack.fu td .rowactions{width:100%}
+  .stack.fu td .contactform{display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:6px;width:100%}
+  .stack.fu td .contactform select,.stack.fu td .contactform .in{flex:0 0 auto;width:100%;height:auto;min-height:34px}
+  .stack.fu td .contactform .btn{margin-top:0;width:100%}
+}
+
+@media (max-width:640px){
+  .stack.fu td .contactform select,.stack.fu td .contactform .in{min-height:44px}
+}
+
+/* --- كل زرار في عمود لوحده: عمود للحالة (select + حفظ)، عمود لتعديل، عمود للفحص --- */
+table.stack th.cellact, table.stack td.cellact{text-align:center;white-space:nowrap;width:1%}
+table.stack td.cellstatus{white-space:nowrap;width:1%}
+table.stack td.cellstatus .statusform{display:flex;align-items:center;gap:6px;margin:0;padding:0;border:0;background:none}
+table.stack td.cellstatus select{width:auto;min-width:88px;max-width:120px;height:30px;padding:0 6px;font-size:.82rem;margin:0}
+table.stack td.cellact .btn, table.stack td.cellstatus .btn{margin:0;height:30px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;font-size:12px}
+
+/* --- جدول المواعيد: 9 أعمدة، فبيتحول كروت قبل 1100px بدل ما يسحب أفقيًا --- */
+@media (max-width:1100px){
+  .stack.wide thead{display:none}
+  .stack.wide, .stack.wide tbody, .stack.wide tr, .stack.wide td{display:block;width:100%}
+  .stack.wide tr{border:1px solid var(--border);border-radius:10px;padding:6px 10px;margin-bottom:10px;background:var(--surface);display:flex;flex-direction:column}
+  .stack.wide td{border:0;padding:5px 0;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;justify-content:space-between;text-align:start;width:auto;white-space:normal}
+  .stack.wide td[data-label]::before{content:attr(data-label);color:var(--muted);font-size:12px;flex:none;min-width:76px}
+  .stack.wide td.cellact{display:flex;justify-content:flex-start;gap:8px}
+  .stack.wide td.cellact::before{content:none}
+  .stack.wide td.noact{display:none}
+  .stack.wide td.cellact .btn{min-height:44px;height:auto;padding:8px 14px}
+  .stack.wide td.cellstatus{display:block}
+  .stack.wide td.cellstatus .statusform{flex-wrap:wrap;gap:8px}
+  .stack.wide td.cellstatus select{flex:1 1 120px;max-width:none;min-height:44px;height:auto;font-size:.95rem}
+  .stack.wide td.cellstatus .btn{min-height:44px;height:auto;padding:8px 14px}
+}
+
+/* ===== الـ select في الوضع الليلي: نفس خلفية وحدود باقي الحقول، والسهم بيترسم بالـ CSS ===== */
+select{appearance:none;-webkit-appearance:none;-moz-appearance:none;
+  background-color:var(--surface);color:var(--text);border:1px solid var(--border-strong);border-radius:8px;
+  padding:9px 11px;padding-left:28px;font:inherit;min-height:38px;margin:0;
+  background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7' viewBox='0 0 12 7'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%237d918e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:left 10px center;background-size:11px 6px;}
+select:focus{outline:2px solid var(--brand);outline-offset:1px}
+select option{background:var(--surface);color:var(--text)}
+table.stack td.cellstatus select{padding-left:22px}
+
+/* ===== كارت الصف تحت 1100/900: حقل واحد لكل سطر (label: value لاصقين)، والأزرار صف في آخر الكارت ===== */
+@media (max-width:1100px){
+  .stack.wide, .stack.fu{display:block;width:100%}
+  .stack.wide tbody, .stack.fu tbody{display:block;width:100%}
+  .stack.wide tr, .stack.fu tr{display:block;border:1px solid var(--border);border-radius:10px;
+    padding:7px 10px 9px;margin:0 0 8px;background:var(--surface)}
+  .stack.wide td, .stack.fu td{display:block;width:100%;border:0;padding:1px 0;text-align:start;white-space:normal;min-width:0;box-sizing:border-box}
+  .stack.wide td[data-label]::before, .stack.fu td[data-label]::before{
+    content:attr(data-label) ": ";color:var(--muted);font-size:12px;display:inline;min-width:0;margin:0}
+  .stack.wide td.l, .stack.fu td.l{direction:rtl}
+  .stack.wide td.cellact, .stack.wide td.cellstatus{display:flex;width:100%;gap:8px;margin-top:6px;align-items:center}
+  .stack.wide td.cellact::before, .stack.wide td.cellstatus::before{content:none;display:none}
+  .stack.wide td.cellact .btn{flex:1 1 0;min-height:44px;height:auto;padding:8px 12px;width:auto}
+  .stack.wide td.cellstatus .statusform{display:flex;gap:8px;width:100%}
+  .stack.wide td.cellstatus select{flex:1 1 auto;min-width:0;max-width:none;min-height:44px;height:auto;font-size:.95rem}
+  .stack.wide td.cellstatus .btn{flex:0 0 auto;min-height:44px;height:auto;padding:8px 12px}
+  .stack.wide td.noact{display:none}
+  .stack.fu td.cellform{display:block;width:100%;padding-top:2px}
+  .stack.fu td.cellform::before{content:attr(data-label) ": ";display:inline;color:var(--muted);font-size:12px}
+  .stack.fu td .rowactions{display:flex;flex-direction:column;gap:8px;width:100%;margin-top:4px}
+  .stack.fu td .contactform{display:flex;flex-direction:row;flex-wrap:wrap;gap:8px;align-items:center;width:100%}
+  .stack.fu td .contactform select{flex:1 1 120px;min-width:0;min-height:44px;height:auto;font-size:.95rem}
+  .stack.fu td .contactform .in{flex:1 1 120px;min-width:0;min-height:44px}
+  .stack.fu td .contactform .btn{flex:1 1 100%;min-height:44px;height:auto;margin:0}
+  .stack.fu td.cellact{display:block;width:100%;white-space:normal;margin-top:6px}
+  .stack.fu td.cellact::before{content:none;display:none}
+  .stack.fu td.cellact .btn{display:flex;width:100%;justify-content:center;min-height:44px;height:auto;padding:10px 12px;margin:0}
+}
+/* الجداول العادية (العملاء، المستخدمون) لما تتحول كروت: القيمة جنب اللابل مش على الطرف التاني */
+@media (max-width:900px){
+  .stack td{justify-content:flex-start;gap:6px;padding:3px 0}
+  .stack td[data-label]::before{min-width:0;content:attr(data-label) ":"}
+  .stack td.end{text-align:start}
 }
