@@ -35,7 +35,17 @@ final class ValidateInput implements Middleware
                     }
                     Context::$session?->flash('errors', $v->errors());
                     Context::$session?->flash('old', $old);
-                    return Response::redirect($req->url($route->invalidRedirect ?? $req->path));
+                    $to = $route->invalidRedirect ?? $req->path;
+                    if ($route->invalidRedirect !== null) {
+                        // /clients/{id}/edit -> /clients/12/edit, so an edit form gets its own errors back.
+                        // Only route params are substituted, and an {id:int} param can only be digits.
+                        $to = (string)preg_replace_callback(
+                            '/\{([a-z_]+)\}/',
+                            static fn(array $m): string => (string)($route->params[$m[1]] ?? ''),
+                            $route->invalidRedirect
+                        );
+                    }
+                    return Response::redirect($req->url($to));
                 }
                 $req->attrs['input'] = $v->clean();
             }

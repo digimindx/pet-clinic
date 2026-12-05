@@ -3,8 +3,14 @@ declare(strict_types=1);
 
 namespace Clinic\Core;
 
+use Clinic\Controllers\AppointmentsController;
 use Clinic\Controllers\AuthController;
+use Clinic\Controllers\ClientsController;
 use Clinic\Controllers\DashboardController;
+use Clinic\Controllers\FollowUpsController;
+use Clinic\Controllers\RolesController;
+use Clinic\Controllers\SettingsController;
+use Clinic\Controllers\UsersController;
 use Clinic\Http\Middleware\Authenticate;
 use Clinic\Http\Middleware\Authorize;
 use Clinic\Http\Middleware\ErrorBoundary;
@@ -13,6 +19,13 @@ use Clinic\Http\Middleware\SecurityHeaders;
 use Clinic\Http\Middleware\StartSession;
 use Clinic\Http\Middleware\ValidateInput;
 use Clinic\Http\Middleware\VerifyCsrf;
+use Clinic\Repositories\Appointments;
+use Clinic\Repositories\FollowUps;
+use Clinic\Repositories\Lookups;
+use Clinic\Repositories\Owners;
+use Clinic\Repositories\Patients;
+use Clinic\Repositories\Users;
+use Clinic\Repositories\Visits;
 use Throwable;
 
 /** Wires the pieces together. Everything is built here, once per request, from config. */
@@ -67,10 +80,24 @@ final class App
             new Authorize(),
             new ValidateInput(),
         ];
-        $factory = static function (string $class) use ($auth, $view, $db, $audit, $config) {
+        // One repository per table group, built once per request and handed to the controller that needs it.
+        $owners = new Owners($db);
+        $patients = new Patients($db);
+        $lookups = new Lookups($db);
+        $visits = new Visits($db);
+        $users = new Users($db);
+        $followUps = new FollowUps($db);
+        $appointments = new Appointments($db);
+        $factory = static function (string $class) use ($auth, $view, $db, $audit, $config, $owners, $patients, $lookups, $visits, $users, $followUps, $appointments) {
             return match ($class) {
                 AuthController::class => new AuthController($auth, $view, $config, $db),
                 DashboardController::class => new DashboardController($view, $db, $auth),
+                ClientsController::class => new ClientsController($view, $db, $auth, $audit, $owners, $patients, $lookups, $visits),
+                UsersController::class => new UsersController($view, $db, $auth, $audit, $users),
+                RolesController::class => new RolesController($view, $db, $auth, $audit, $users),
+                AppointmentsController::class => new AppointmentsController($view, $db, $auth, $audit, $appointments, $owners, $patients),
+                FollowUpsController::class => new FollowUpsController($view, $db, $auth, $audit, $followUps, new Settings($db)),
+                SettingsController::class => new SettingsController($view, $db, $auth, $audit, new Settings($db)),
                 default => throw new \LogicException('Unknown controller ' . $class),
             };
         };

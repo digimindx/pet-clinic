@@ -81,7 +81,9 @@ test('escaping: every <?= in templates goes through e()', function () {
                 if (preg_match_all('/<\?=\s*+(?!e\()/', $line)) {
                     $bad[] = basename($f->getPathname()) . ':' . ($n + 1);
                 }
-                if (preg_match('/<\?php\s+echo|\bprint\b|\bstyle="|\bon[a-z]+="|<script/i', $line)) {
+                // External assets are fine; inline code, inline style and inline handlers are not.
+                if (preg_match('/<\?php\s+echo|\bprint\b|\bstyle="|\bon[a-z]+="/i', $line)
+                    || (preg_match('/<script/i', $line) && !preg_match('/<script\s[^>]*src="[^"]+"[^>]*>\s*<\/script>/i', $line))) {
                     $bad[] = 'inline code/style/JS ' . basename($f->getPathname()) . ':' . ($n + 1);
                 }
             }

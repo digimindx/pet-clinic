@@ -260,6 +260,7 @@ CREATE TABLE owners (
   email VARCHAR(255),
   address TEXT,
   notes TEXT,
+  status VARCHAR(10) NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
   registered_on TEXT NOT NULL DEFAULT (date('now')) CHECK (registered_on IS NULL OR COALESCE(date(registered_on) = registered_on, 0)),
   legacy_code VARCHAR(17),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (created_at IS NULL OR COALESCE(datetime(created_at) = created_at, 0)),
@@ -271,6 +272,7 @@ CREATE TABLE owners (
 );
 CREATE INDEX ix_owners_clinic_id_phone_mobile ON owners (clinic_id, phone_mobile);
 CREATE INDEX ix_owners_clinic_id_full_name ON owners (clinic_id, full_name);
+CREATE INDEX ix_owners_clinic_id_status ON owners (clinic_id, status);
 CREATE INDEX ix_owners_clinic_id_created_by ON owners (clinic_id, created_by);
 CREATE TABLE patients (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -596,6 +598,26 @@ CREATE INDEX ix_vaccinations_clinic_id_visit_id ON vaccinations (clinic_id, visi
 CREATE INDEX ix_vaccinations_clinic_id_product_id ON vaccinations (clinic_id, product_id);
 CREATE INDEX ix_vaccinations_clinic_id_batch_id ON vaccinations (clinic_id, batch_id);
 CREATE INDEX ix_vaccinations_clinic_id_created_by ON vaccinations (clinic_id, created_by);
+CREATE TABLE vaccination_followups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  clinic_id INTEGER NOT NULL,
+  patient_id INTEGER NOT NULL,
+  vaccination_id INTEGER,
+  vaccine_name VARCHAR(150) NOT NULL,
+  due_on TEXT NOT NULL CHECK (due_on IS NULL OR COALESCE(date(due_on) = due_on, 0)),
+  contacted_by INTEGER NOT NULL,
+  contacted_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (contacted_at IS NULL OR COALESCE(datetime(contacted_at) = contacted_at, 0)),
+  outcome VARCHAR(20) NOT NULL CHECK (outcome IN ('booked','refused','no_answer')),
+  note VARCHAR(500),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (created_at IS NULL OR COALESCE(datetime(created_at) = created_at, 0)),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (updated_at IS NULL OR COALESCE(datetime(updated_at) = updated_at, 0)),
+  CONSTRAINT uq_vaccination_followups_tenant UNIQUE (clinic_id, id),
+  CONSTRAINT fk_vaccination_followups_patient_id FOREIGN KEY (clinic_id, patient_id) REFERENCES patients (clinic_id, id) ON DELETE RESTRICT,
+  CONSTRAINT fk_vaccination_followups_vaccination_id FOREIGN KEY (clinic_id, vaccination_id) REFERENCES vaccinations (clinic_id, id) ON DELETE RESTRICT,
+  CONSTRAINT fk_vaccination_followups_contacted_by FOREIGN KEY (clinic_id, contacted_by) REFERENCES users (clinic_id, id) ON DELETE RESTRICT
+);
+CREATE INDEX ix_vaccination_followups_patient ON vaccination_followups (clinic_id, patient_id);
+
 CREATE TABLE schema_migrations (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   version VARCHAR(100) NOT NULL,

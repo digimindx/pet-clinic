@@ -1,16 +1,20 @@
 <?php
 /** @var string $title @var string $clinicName @var string $userName @var string $roleLabel @var string $active */
+// [key, label, permissions that make it visible (empty = everyone), path (null = not built yet)]
 $nav = [
-    // [key, label, permissions that make it visible (empty = everyone), built?]
-    ['dashboard', 'الرئيسية', [], true],
-    ['clients', 'العملاء والحيوانات', ['owner.read', 'patient.read'], false],
-    ['appointments', 'المواعيد', ['appointment.read'], false],
-    ['visits', 'الفحوصات', ['visit.read'], false],
-    ['stock', 'المخزون', ['stock.read'], false],
-    ['invoices', 'الفواتير', ['invoice.read'], false],
-    ['reports', 'التقارير', ['report.view'], false],
-    ['settings', 'الإعدادات', ['settings.manage'], false],
+    ['dashboard', 'الرئيسية', [], '/'],
+    ['clients', 'العملاء والحيوانات', ['owner.read', 'patient.read'], '/clients'],
+    ['followups', 'متابعة التطعيمات', ['patient.read', 'vaccination.write'], '/follow-ups/vaccinations'],
+    ['appointments', 'المواعيد', ['appointment.read'], '/appointments'],
+    ['visits', 'الفحوصات', ['visit.read'], null],
+    ['stock', 'المخزون', ['stock.read'], null],
+    ['invoices', 'الفواتير', ['invoice.read'], null],
+    ['reports', 'التقارير', ['report.view'], null],
+    ['users', 'المستخدمون', ['user.manage'], '/settings/users'],
+    ['roles', 'الأدوار والصلاحيات', ['user.manage'], '/settings/roles'],
+    ['settings', 'الإعدادات', ['settings.manage'], '/settings'],
 ];
+$canSearch = can('owner.read', 'patient.read');
 ?>
 <!doctype html>
 <html lang="ar" dir="rtl">
@@ -20,15 +24,16 @@ $nav = [
 <meta name="robots" content="noindex, nofollow">
 <title><?= e($title) ?> | <?= e($clinicName) ?></title>
 <link rel="stylesheet" href="<?= e(asset('app.css')) ?>">
+<script src="<?= e(asset('app.js')) ?>" defer></script>
 </head>
 <body>
 <div class="app">
   <nav class="side" aria-label="القائمة الرئيسية">
     <div class="brand"><?= e($clinicName) ?></div>
-    <?php foreach ($nav as [$key, $label, $perms, $built]): ?>
+    <?php foreach ($nav as [$key, $label, $perms, $path]): ?>
       <?php if ($perms !== [] && !can(...$perms)) { continue; } ?>
-      <?php if ($built): ?>
-        <a href="<?= e(url('/')) ?>" class="<?= e($key === ($active ?? '') ? 'on' : '') ?>"><?= e($label) ?></a>
+      <?php if ($path !== null): ?>
+        <a href="<?= e(url($path)) ?>" class="<?= e($key === ($active ?? '') ? 'on' : '') ?>"><?= e($label) ?></a>
       <?php else: ?>
         <span class="soon"><?= e($label) ?> <small>قريبًا</small></span>
       <?php endif; ?>
@@ -36,7 +41,13 @@ $nav = [
   </nav>
   <div class="main">
     <header class="top">
-      <input type="search" class="search" placeholder="البحث عن عميل أو حيوان أو موبايل (قريبًا)" disabled aria-label="بحث">
+      <?php if ($canSearch): ?>
+        <form class="topsearch" method="get" action="<?= e(url('/clients')) ?>" role="search">
+          <input type="search" name="q" class="search" placeholder="ابحث عن عميل أو حيوان أو موبايل" aria-label="بحث" maxlength="100" value="<?= e($searchQ ?? '') ?>">
+        </form>
+      <?php else: ?>
+        <input type="search" class="search" placeholder="بحث" disabled aria-label="بحث">
+      <?php endif; ?>
       <details class="user">
         <summary><?= e($userName) ?><?php if ($roleLabel !== ''): ?> · <span class="muted"><?= e($roleLabel) ?></span><?php endif; ?> ▾</summary>
         <div class="menu">

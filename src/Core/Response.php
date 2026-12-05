@@ -29,6 +29,22 @@ final class Response
         return $r;
     }
 
+    /**
+     * JSON for the small lookups the booking form runs while you type. Never cached: a client added in
+     * another tab has to show up on the next keystroke.
+     */
+    public static function json(mixed $data, int $status = 200): self
+    {
+        $body = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($body === false) {
+            return new self(500, '{"error":"encode"}');
+        }
+        $r = new self($status, $body);
+        $r->headers['Content-Type'] = 'application/json; charset=utf-8';
+        $r->headers['Cache-Control'] = 'no-store';
+        return $r;
+    }
+
     /** 303 after POST so a refresh never re-submits. $location must be an app path; checked here. */
     public static function redirect(string $location, int $status = 303): self
     {
