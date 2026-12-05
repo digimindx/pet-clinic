@@ -57,7 +57,7 @@ $weight = static function (mixed $g): string {
     <b>سجل الزيارات</b>
     <span class="muted">آخر <?= e((string)$visitsPerAnimal) ?> زيارة</span>
   </div>
-  <table>
+  <div class="tablewrap"><table class="stack">
     <thead><tr><th>التاريخ</th><th>الوزن</th><th>الطبيب</th><th>الحالة</th></tr></thead>
     <tbody>
     <?php if ($rows === []): ?>
@@ -65,9 +65,9 @@ $weight = static function (mixed $g): string {
     <?php else: ?>
       <?php foreach ($rows as $v): ?>
         <tr>
-          <td><?= e(ar_datetime((string)$v['visit_at'], $clinicTz)) ?></td>
-          <td><?= e($weight($v['weight_g'])) ?></td>
-          <td><?= e($v['vet_name'] ?? '—') ?></td>
+          <td data-label="التاريخ"><?= e(ar_datetime((string)$v['visit_at'], $clinicTz)) ?></td>
+          <td data-label="الوزن"><?= e($weight($v['weight_g'])) ?></td>
+          <td data-label="الطبيب"><?= e($v['vet_name'] ?? '—') ?></td>
           <td>
             <?php if ((string)$v['status'] === 'open'): ?>
               <span class="tag w">مفتوحة</span>
@@ -79,7 +79,7 @@ $weight = static function (mixed $g): string {
       <?php endforeach; ?>
     <?php endif; ?>
     </tbody>
-  </table>
+  </table></div>
   <?php if ($rows !== [] && $canVisit): ?>
     <p class="muted">التشخيص والملاحظات الطبية تظهر من شاشة الفحص نفسها، مش من هنا.</p>
   <?php endif; ?>

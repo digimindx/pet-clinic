@@ -42,7 +42,7 @@ $nothing = $q !== ''
     <b><?= e($heading) ?></b>
     <span class="muted"><?= e(ar_count($total, 'عميل واحد', 'عميلان', 'عملاء', 'عميل')) ?></span>
   </div>
-  <table>
+  <div class="tablewrap"><table class="stack">
     <thead><tr><th>العميل</th><th>الموبايل</th><th>الحيوانات</th><th>آخر زيارة</th><th></th></tr></thead>
     <tbody>
     <?php if ($rows === []): ?>
@@ -50,22 +50,22 @@ $nothing = $q !== ''
     <?php else: ?>
       <?php foreach ($rows as $row): ?>
         <tr<?= e((string)$row['status'] === 'inactive' ? ' class="off"' : '') ?>>
-          <td>
+          <td data-label="العميل">
             <a href="<?= e(url('/clients/' . (int)$row['id'])) ?>"><?= e($row['full_name']) ?></a>
             <?php if ((string)$row['status'] === 'inactive'): ?><span class="tag off">غير نشط</span><?php endif; ?>
             <?php if (!empty($row['address'])): ?>
               <div class="muted"><?= e(str_cut((string)$row['address'], 60)) ?></div>
             <?php endif; ?>
           </td>
-          <td class="l"><?= e($row['phone_mobile']) ?></td>
-          <td><?= e((string)(int)$row['animal_count']) ?></td>
-          <td><?= e(dt_local($row['last_visit_at'] !== null ? (string)$row['last_visit_at'] : null, $clinicTz)) ?></td>
+          <td class="l" data-label="الموبايل"><?= e($row['phone_mobile']) ?></td>
+          <td data-label="الحيوانات"><?= e((string)(int)$row['animal_count']) ?></td>
+          <td data-label="آخر زيارة"><?= e(dt_local($row['last_visit_at'] !== null ? (string)$row['last_visit_at'] : null, $clinicTz)) ?></td>
           <td class="end"><a class="btn s sm" href="<?= e(url('/clients/' . (int)$row['id'])) ?>">فتح</a></td>
         </tr>
       <?php endforeach; ?>
     <?php endif; ?>
     </tbody>
-  </table>
+  </table></div>
 
   <?php if ($pages > 1): ?>
     <div class="pager">

@@ -11,7 +11,7 @@ use Clinic\Core\Db;
 
 function fu_reset(): void
 {
-    foreach (['vaccination_followups', 'vaccinations', 'visits', 'patients', 'owners'] as $t) {
+    foreach (['visit_systems', 'visits', 'appointments', 'vaccination_followups', 'vaccinations', 'patients', 'owners'] as $t) {
         TestEnv::$db->run('DELETE FROM ' . $t);
     }
 }

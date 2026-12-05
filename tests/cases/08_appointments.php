@@ -7,7 +7,7 @@ use Clinic\Core\Clock;
 
 function ap_reset(): void
 {
-    foreach (['appointments', 'vaccination_followups', 'vaccinations', 'visits', 'patients', 'owners'] as $t) {
+    foreach (['visit_systems', 'visits', 'appointments', 'vaccination_followups', 'vaccinations', 'patients', 'owners'] as $t) {
         TestEnv::$db->run('DELETE FROM ' . $t);
     }
 }
@@ -26,7 +26,10 @@ function ap_today(int $plus = 0): string
 
 function ap_vet_id(): int
 {
-    return (int)TestEnv::$db->value("SELECT id FROM users WHERE username = 'admin1'");
+    // The doctor list holds whoever may see patients (visit.write) and is not the system administrator,
+    // so the seeded veterinarian is the one appointments are booked with.
+    $id = (int)TestEnv::$db->value("SELECT id FROM users WHERE clinic_id = ? AND username = 'vet1'", [cl_cid()]);
+    return $id > 0 ? $id : TestEnv::user('vet1', 'veterinarian', 'د. أحمد مبروك', 'Vet-pass-12345');
 }
 
 // ---------------------------------------------------------------------------------------------

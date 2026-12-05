@@ -44,6 +44,15 @@ function can(string ...$permissions): bool
     return Context::$gate !== null && Context::$gate->can(...$permissions);
 }
 
+/**
+ * المواعيد: الطبيب يشوف مواعيده هو بس. اللي معاه appointment.read_all (مدير النظام والمدير) بيشوف الكل.
+ * بيرجع id الطبيب اللي الفلترة عليه، أو null لما المستخدم يشوف كل الأطباء.
+ */
+function appt_scope(): ?int
+{
+    return can('appointment.read_all') ? null : (int)(Context::$user['id'] ?? 0);
+}
+
 function csrf_field(): Html
 {
     $t = Context::$csrf?->token() ?? '';

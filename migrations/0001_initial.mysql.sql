@@ -31,6 +31,7 @@ CREATE TABLE users (
   locked_until DATETIME,
   password_changed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   must_change_password TINYINT NOT NULL DEFAULT 0 CHECK (must_change_password IN (0,1)),
+  theme VARCHAR(10) NOT NULL DEFAULT 'light' CHECK (theme IN ('light','dark','system')),
   totp_secret_enc TEXT,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -325,6 +326,10 @@ CREATE TABLE visits (
   diagnosis_enc TEXT,
   treatment_enc TEXT,
   notes_enc TEXT,
+  exam_enc TEXT,
+  follow_up_on DATE,
+  appointment_id BIGINT,
+  key_version INTEGER NOT NULL DEFAULT 1,
   status VARCHAR(10) NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
   closed_at DATETIME,
   legacy_code VARCHAR(17),
@@ -339,6 +344,7 @@ CREATE TABLE visits (
 CREATE INDEX ix_visits_clinic_id_patient_id_visit_at ON visits (clinic_id, patient_id, visit_at);
 CREATE INDEX ix_visits_clinic_id_visit_at ON visits (clinic_id, visit_at);
 CREATE INDEX ix_visits_clinic_id_vet_user_id ON visits (clinic_id, vet_user_id);
+CREATE INDEX ix_visits_clinic_id_appointment_id ON visits (clinic_id, appointment_id);
 CREATE INDEX ix_visits_clinic_id_created_by ON visits (clinic_id, created_by);
 CREATE TABLE visit_systems (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -626,3 +632,15 @@ CREATE TABLE schema_migrations (
   applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT uq_schema_migrations_version UNIQUE (version)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE notification_reads (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  clinic_id BIGINT NOT NULL,
+  user_id BIGINT NOT NULL,
+  notif_key VARCHAR(120) NOT NULL,
+  read_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT uq_notification_reads UNIQUE (clinic_id, user_id, notif_key),
+  CONSTRAINT fk_notification_reads_user FOREIGN KEY (clinic_id, user_id) REFERENCES users (clinic_id, id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_notification_reads_user ON notification_reads (clinic_id, user_id);
+-- الفحص مربوط بالموعد: القيد هنا لأن جدول appointments بيتعمل بعد visits في الملف ده.
+ALTER TABLE visits ADD CONSTRAINT fk_visits_appointment_id FOREIGN KEY (clinic_id, appointment_id) REFERENCES appointments (clinic_id, id) ON DELETE RESTRICT;

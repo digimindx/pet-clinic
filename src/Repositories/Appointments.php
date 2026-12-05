@@ -46,34 +46,40 @@ final class Appointments
      * Appointments starting inside [from, to), oldest first.
      * @return list<array<string,mixed>>
      */
-    public function between(int $clinicId, string $fromUtc, string $toUtc): array
+    public function between(int $clinicId, string $fromUtc, string $toUtc, ?int $vetUserId = null): array
     {
-        return $this->db->all(
-            'SELECT a.id, a.starts_at, a.duration_min, a.reason, a.status, a.patient_id, a.owner_id, a.vet_user_id,'
+        $sql = 'SELECT a.id, a.starts_at, a.duration_min, a.reason, a.status, a.patient_id, a.owner_id, a.vet_user_id,'
             . ' o.full_name AS owner_name, o.phone_mobile, o.status AS owner_status,'
             . ' p.name AS patient_name, u.display_name AS vet_name'
             . ' FROM appointments a'
             . ' JOIN owners o ON o.clinic_id = a.clinic_id AND o.id = a.owner_id'
             . ' LEFT JOIN patients p ON p.clinic_id = a.clinic_id AND p.id = a.patient_id'
             . ' LEFT JOIN users u ON u.clinic_id = a.clinic_id AND u.id = a.vet_user_id'
-            . ' WHERE a.clinic_id = ? AND a.starts_at >= ? AND a.starts_at < ?'
-            . ' ORDER BY a.starts_at ASC, a.id ASC',
-            [$clinicId, $fromUtc, $toUtc]
-        );
+            . ' WHERE a.clinic_id = ? AND a.starts_at >= ? AND a.starts_at < ?';
+        $params = [$clinicId, $fromUtc, $toUtc];
+        if ($vetUserId !== null) {
+            // الطبيب يشوف مواعيده هو بس. صفوف قديمة باسم مدير النظام مش بترجع هنا لأن vet_user_id مش بيساوي الطبيب.
+            $sql .= ' AND a.vet_user_id = ?';
+            $params[] = $vetUserId;
+        }
+        return $this->db->all($sql . ' ORDER BY a.starts_at ASC, a.id ASC', $params);
     }
 
     /**
      * How many appointments start on each clinic day of a range, keyed 'Y-m-d'.
      * @return array<string,int>
      */
-    public function countsByDay(int $clinicId, string $fromUtc, string $toUtc, string $tz): array
+    public function countsByDay(int $clinicId, string $fromUtc, string $toUtc, string $tz, ?int $vetUserId = null): array
     {
         $out = [];
         $tzObj = new DateTimeZone($tz);
-        foreach ($this->db->all(
-            'SELECT starts_at FROM appointments WHERE clinic_id = ? AND starts_at >= ? AND starts_at < ?',
-            [$clinicId, $fromUtc, $toUtc]
-        ) as $r) {
+        $sql = 'SELECT starts_at FROM appointments WHERE clinic_id = ? AND starts_at >= ? AND starts_at < ?';
+        $params = [$clinicId, $fromUtc, $toUtc];
+        if ($vetUserId !== null) {
+            $sql .= ' AND vet_user_id = ?';
+            $params[] = $vetUserId;
+        }
+        foreach ($this->db->all($sql, $params) as $r) {
             $key = (new DateTimeImmutable((string)$r['starts_at'], new DateTimeZone('UTC')))
                 ->setTimezone($tzObj)->format('Y-m-d');
             $out[$key] = ($out[$key] ?? 0) + 1;
@@ -81,12 +87,15 @@ final class Appointments
         return $out;
     }
 
-    public function countBetween(int $clinicId, string $fromUtc, string $toUtc): int
+    public function countBetween(int $clinicId, string $fromUtc, string $toUtc, ?int $vetUserId = null): int
     {
-        return (int)$this->db->value(
-            'SELECT COUNT(*) FROM appointments WHERE clinic_id = ? AND starts_at >= ? AND starts_at < ?',
-            [$clinicId, $fromUtc, $toUtc]
-        );
+        $sql = 'SELECT COUNT(*) FROM appointments WHERE clinic_id = ? AND starts_at >= ? AND starts_at < ?';
+        $params = [$clinicId, $fromUtc, $toUtc];
+        if ($vetUserId !== null) {
+            $sql .= ' AND vet_user_id = ?';
+            $params[] = $vetUserId;
+        }
+        return (int)$this->db->value($sql, $params);
     }
 
     /** @return array<string,mixed>|null */
@@ -145,6 +154,19 @@ final class Appointments
         ]);
     }
 
+    /**
+     * تعديل موعد: الطبيب المسؤول والوقت والمدة والسبب. بتُستخدم كمان لتحويل المواعيد القديمة اللي اتسجلت
+     * باسم مدير النظام إلى طبيب حقيقي.
+     * @param array<string,mixed> $data
+     */
+    public function update(int $clinicId, int $id, array $data): int
+    {
+        return $this->db->update('appointments', $data + ['updated_at' => Clock::ts()], [
+            'clinic_id' => $clinicId,
+            'id' => $id,
+        ]);
+    }
+
     /** Move one appointment through booked → arrived → done, or cancel it. There is no delete. */
     public function setStatus(int $clinicId, int $id, string $status): int
     {
@@ -169,8 +191,15 @@ final class Appointments
             . ' JOIN role_permissions rp ON rp.clinic_id = ur.clinic_id AND rp.role_id = ur.role_id'
             . ' JOIN permissions p ON p.id = rp.permission_id'
             . ' WHERE u.clinic_id = ? AND u.active = 1 AND u.deleted_at IS NULL AND p.code = ?'
+            // Whoever runs the system (user.manage) is not a doctor: the administrator account is never
+            // offered as the examining vet, and renaming it changes nothing.
+            . ' AND NOT EXISTS ('
+            . ' SELECT 1 FROM user_roles ur2'
+            . ' JOIN role_permissions rp2 ON rp2.clinic_id = ur2.clinic_id AND rp2.role_id = ur2.role_id'
+            . ' JOIN permissions p2 ON p2.id = rp2.permission_id'
+            . ' WHERE ur2.clinic_id = u.clinic_id AND ur2.user_id = u.id AND p2.code = ?)'
             . ' ORDER BY u.display_name ASC',
-            [$clinicId, 'visit.write']
+            [$clinicId, 'visit.write', 'user.manage']
         );
     }
 }

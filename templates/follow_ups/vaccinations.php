@@ -43,7 +43,7 @@ $nothing = $q !== ''
     <b><?= e($nothing === 'مفيش نتائج بالبحث ده.' ? 'نتائج البحث' : 'المستحق') ?></b>
     <span class="muted"><?= e(ar_count(count($items), 'تطعيم واحد', 'تطعيمان', 'تطعيمات', 'تطعيم')) ?></span>
   </div>
-  <table>
+  <div class="tablewrap"><table class="stack fu">
     <thead>
       <tr><th>الحيوان</th><th>العميل</th><th>الموبايل</th><th>التطعيم</th><th>آخر جرعة</th><th>الاستحقاق</th><th>آخر تواصل</th><?php if ($canContact): ?><th>تسجيل تواصل</th><?php endif; ?></tr>
     </thead>
@@ -60,19 +60,19 @@ $nothing = $q !== ''
           $when = $left < 0 ? 'متأخر ' . $word : ($left === 0 ? 'النهارده' : 'خلال ' . $word);
         ?>
         <tr<?= e((string)$row['owner_status'] === 'inactive' ? ' class="off"' : '') ?>>
-          <td><?= e($row['patient_name']) ?></td>
-          <td>
+          <td data-label="الحيوان"><?= e($row['patient_name']) ?></td>
+          <td data-label="العميل">
             <a href="<?= e(url('/clients/' . (int)$row['owner_id'])) ?>"><?= e($row['full_name']) ?></a>
             <?php if ((string)$row['owner_status'] === 'inactive'): ?><span class="tag off">غير نشط</span><?php endif; ?>
           </td>
-          <td class="l"><a href="tel:<?= e($row['phone_mobile']) ?>"><?= e($row['phone_mobile']) ?></a></td>
-          <td><?= e($row['vaccine_name']) ?></td>
-          <td class="nowrap"><?= e((string)$row['given_on']) ?></td>
-          <td class="nowrap">
+          <td data-label="الموبايل"><a class="callbtn" href="tel:<?= e($row['phone_mobile']) ?>"><span class="ico" aria-hidden="true">☎</span><?= e($row['phone_mobile']) ?></a></td>
+          <td data-label="التطعيم"><?= e($row['vaccine_name']) ?></td>
+          <td class="nowrap" data-label="آخر جرعة"><?= e((string)$row['given_on']) ?></td>
+          <td class="nowrap" data-label="الاستحقاق">
             <?= e((string)$row['next_due_on']) ?>
             <div><span class="tag<?= e($left < 0 ? ' off' : '') ?>"><?= e($when) ?></span></div>
           </td>
-          <td>
+          <td data-label="آخر تواصل">
             <?php if ($contact === null): ?>
               <span class="muted">مفيش</span>
             <?php else: ?>
@@ -82,8 +82,8 @@ $nothing = $q !== ''
             <?php endif; ?>
           </td>
           <?php if ($canContact): ?>
-          <td>
-            <form method="post" action="<?= e(url('/follow-ups/vaccinations/contact')) ?>">
+          <td class="cellform">
+            <form class="contactform" method="post" action="<?= e(url('/follow-ups/vaccinations/contact')) ?>">
               <?= e(csrf_field()) ?>
               <input type="hidden" name="patient_id" value="<?= e((string)(int)$row['patient_id']) ?>">
               <input type="hidden" name="vaccine" value="<?= e($row['vaccine_name']) ?>">
@@ -104,5 +104,5 @@ $nothing = $q !== ''
       <?php endforeach; ?>
     <?php endif; ?>
     </tbody>
-  </table>
+  </table></div>
 </div>

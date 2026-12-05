@@ -1,0 +1,8 @@
+storage/logs/*
+storage/sessions/*
+storage/ratelimit/*
+!storage/*/.gitkeep
+config/database.php
+config/installed.lock
+storage/*.sqlite*
+storage/install.key

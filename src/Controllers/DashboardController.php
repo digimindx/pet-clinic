@@ -34,7 +34,7 @@ final class DashboardController
         $appointments = new Appointments($this->db);
         [$from, $to] = $appointments->dayRange($today->format('Y-m-d'), $tz);
         $todayAppointments = [];
-        foreach ($appointments->between($cid, $from, $to) as $row) {
+        foreach ($appointments->between($cid, $from, $to, appt_scope()) as $row) {
             $local = (new \DateTimeImmutable((string)$row['starts_at'], new DateTimeZone('UTC')))
                 ->setTimezone(new DateTimeZone($tz));
             // «9:30 ص»: the list says morning or evening instead of a bare 09:30.

@@ -36,6 +36,9 @@ final class SettingsController
             'title' => 'الإعدادات',
             'active' => 'settings',
             'dueDays' => $this->dueDays(),
+            'accent' => (string)$this->settings->get($this->cid(), 'accent', 'teal'),
+            'palettes' => AppearanceController::PALETTES,
+            'logoFile' => (string)$this->settings->get($this->cid(), 'logo_file', ''),
             'minDays' => self::MIN_DAYS,
             'maxDays' => self::MAX_DAYS,
         ]));

@@ -13,7 +13,7 @@
 <div class="row">
   <section class="card col wide">
     <b>مواعيد اليوم</b>
-    <table>
+    <div class="tablewrap"><table class="stack">
       <thead><tr><th>الوقت</th><th>العميل / الحيوان</th><th>السبب</th><th>الطبيب</th><th>الحالة</th></tr></thead>
       <tbody>
       <?php if ($todayAppointments === []): ?>
@@ -21,19 +21,19 @@
       <?php else: ?>
         <?php foreach ($todayAppointments as $a): ?>
           <tr>
-            <td class="nowrap"><a href="<?= e(url('/appointments')) ?>"><?= e($a['time']) ?></a></td>
-            <td>
+            <td class="nowrap" data-label="الوقت"><a href="<?= e(url('/appointments')) ?>"><?= e($a['time']) ?></a></td>
+            <td data-label="العميل / الحيوان">
               <a href="<?= e(url('/clients/' . (int)$a['owner_id'])) ?>"><?= e((string)$a['owner_name']) ?></a>
               <?php if ((string)($a['patient_name'] ?? '') !== ''): ?><div class="muted"><?= e((string)$a['patient_name']) ?></div><?php endif; ?>
             </td>
-            <td><?= e((string)($a['reason'] ?? '')) ?></td>
-            <td><?= e((string)($a['vet_name'] ?? '')) ?></td>
-            <td><span class="tag<?= e((string)$a['status'] === 'booked' ? '' : ' off') ?>"><?= e($statusLabels[(string)$a['status']] ?? (string)$a['status']) ?></span></td>
+            <td data-label="السبب"><?= e((string)($a['reason'] ?? '')) ?></td>
+            <td data-label="الطبيب"><?= e((string)($a['vet_name'] ?? '')) ?></td>
+            <td data-label="الحالة"><span class="tag<?= e((string)$a['status'] === 'booked' ? '' : ' off') ?>"><?= e($statusLabels[(string)$a['status']] ?? (string)$a['status']) ?></span></td>
           </tr>
         <?php endforeach; ?>
       <?php endif; ?>
       </tbody>
-    </table>
+    </table></div>
   </section>
   <section class="card col">
     <b>تنبيهات</b>

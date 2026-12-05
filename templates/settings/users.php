@@ -19,7 +19,7 @@
     <b>حسابات العيادة</b>
     <span class="muted"><?= e(ar_count(count($rows), 'مستخدم واحد', 'مستخدمان', 'مستخدمين', 'مستخدم')) ?></span>
   </div>
-  <table>
+  <div class="tablewrap"><table class="stack">
     <thead>
       <tr><th>الاسم</th><th>اسم المستخدم</th><th>الدور</th><th>آخر دخول</th><th>الحالة</th><th></th></tr>
     </thead>
@@ -30,18 +30,18 @@
       <?php foreach ($rows as $u): ?>
         <?php $isMe = (int)$u['id'] === $me; $isOwner = (int)($u['role_id'] ?? 0) === $ownerRoleId; ?>
         <tr>
-          <td>
+          <td data-label="الاسم">
             <?= e($u['display_name']) ?>
             <?php if ($isMe): ?><span class="tag">أنت</span><?php endif; ?>
             <?php if (!empty($u['email'])): ?><div class="muted l"><?= e($u['email']) ?></div><?php endif; ?>
           </td>
-          <td class="l"><?= e($u['username']) ?></td>
-          <td>
+          <td class="l" data-label="اسم المستخدم"><?= e($u['username']) ?></td>
+          <td data-label="الدور">
             <?= e($u['role_name'] ?? '—') ?>
             <?php if ($isOwner): ?><div class="muted">مالك العيادة</div><?php endif; ?>
           </td>
-          <td><?= e(dt_local($u['last_login_at'] !== null ? (string)$u['last_login_at'] : null, $clinicTz)) ?></td>
-          <td>
+          <td data-label="آخر دخول"><?= e(dt_local($u['last_login_at'] !== null ? (string)$u['last_login_at'] : null, $clinicTz)) ?></td>
+          <td data-label="الحالة">
             <?php if ((int)$u['active'] === 1): ?>
               <span class="tag">نشط</span>
             <?php else: ?>
@@ -56,7 +56,7 @@
       <?php endforeach; ?>
     <?php endif; ?>
     </tbody>
-  </table>
+  </table></div>
 </div>
 
 <p class="muted">عدد حسابات مالك العيادة النشطة: <?= e((string)$owners) ?>. الحساب الوحيد مالوش يتوقف ولا يتغيّر دوره.</p>

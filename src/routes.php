@@ -1,14 +1,17 @@
 <?php
 declare(strict_types=1);
 
+use Clinic\Controllers\AppearanceController;
 use Clinic\Controllers\AppointmentsController;
 use Clinic\Controllers\AuthController;
 use Clinic\Controllers\ClientsController;
 use Clinic\Controllers\DashboardController;
 use Clinic\Controllers\FollowUpsController;
+use Clinic\Controllers\NotificationsController;
 use Clinic\Controllers\RolesController;
 use Clinic\Controllers\SettingsController;
 use Clinic\Controllers\UsersController;
+use Clinic\Controllers\VisitsController;
 use Clinic\Core\Router;
 
 /**
@@ -113,9 +116,39 @@ return static function (Router $r): void {
             'duration_min' => ['int'],
             'reason' => ['string', 'max:255'],
         ], '/appointments/new')->rate('appointments', 60, 300);
+    $r->get('/appointments/{id:int}/edit', [AppointmentsController::class, 'edit'])->perm('appointment.write');
+    $r->post('/appointments/{id:int}', [AppointmentsController::class, 'update'])->perm('appointment.write')
+        ->validate([
+            'vet_user_id' => ['required', 'int'],
+            'date' => ['required', 'string', 'max:10', 'regex:/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/'],
+            'time' => ['string', 'max:5'],
+            'time_h' => ['int'],
+            'time_m' => ['int'],
+            'time_ap' => ['in:am,pm'],
+            'duration_min' => ['int'],
+            'reason' => ['string', 'max:255'],
+        ], '/appointments')->rate('appointments', 60, 300);
     $r->post('/appointments/{id:int}/status', [AppointmentsController::class, 'setStatus'])->perm('appointment.write')
         ->validate(['status' => ['required', 'in:booked,arrived,done,cancelled,no_show']], '/appointments')
         ->rate('appointments', 60, 300);
+
+    // --- الفحوصات: بتتفتح من موعد، والنص الطبي بيتقرا بـ visit.read_clinical
+    $r->get('/visits/new', [VisitsController::class, 'create'])->perm('visit.write')
+        ->validate(['appointment_id' => ['int']], '/appointments');
+    $r->post('/visits', [VisitsController::class, 'store'])->perm('visit.write')
+        ->validate(['appointment_id' => ['int'], 'weight_g' => ['string', 'max:7'], 'follow_up_on' => ['string', 'max:10'],
+            'complaint' => ['string', 'max:2000'], 'exam' => ['string', 'max:4000'], 'diagnosis' => ['string', 'max:2000'],
+            'treatment' => ['string', 'max:4000'], 'notes' => ['string', 'max:2000']], '/appointments')
+        ->rate('visits', 60, 300);
+    $r->get('/visits/{id:int}', [VisitsController::class, 'show'])->perm('visit.read');
+    $r->get('/visits/{id:int}/edit', [VisitsController::class, 'edit'])->perm('visit.write');
+    $r->post('/visits/{id:int}', [VisitsController::class, 'update'])->perm('visit.write')
+        ->validate(['weight_g' => ['string', 'max:7'], 'follow_up_on' => ['string', 'max:10'],
+            'complaint' => ['string', 'max:2000'], 'exam' => ['string', 'max:4000'], 'diagnosis' => ['string', 'max:2000'],
+            'treatment' => ['string', 'max:4000'], 'notes' => ['string', 'max:2000']], '/visits')
+        ->rate('visits', 60, 300);
+    $r->post('/visits/{id:int}/close', [VisitsController::class, 'close'])->perm('visit.close')
+        ->rate('visits', 60, 300);
 
     // --- متابعة التطعيمات: من يستحق تطعيم خلال نافذة الإعدادات أو فات، وتسجيل نتيجة التواصل
     $r->get('/follow-ups/vaccinations', [FollowUpsController::class, 'index'])->perm('patient.read', 'vaccination.write')
@@ -129,6 +162,15 @@ return static function (Router $r): void {
         ], '/follow-ups/vaccinations')->rate('followups', 120, 300);
 
     // --- الإعدادات: أرقام العيادة (settings.manage للمالك فقط، مش للمدير)
+    // --- المظهر والتنبيهات: لكل مستخدم على حسابه، من غير أي صلاحية إضافية
+    $r->post('/theme', [AppearanceController::class, 'saveTheme'])->authenticated()->rate('theme', 60, 300);
+    $r->post('/notifications/read', [NotificationsController::class, 'read'])->authenticated()->rate('notify', 120, 300);
+    $r->get('/logo', [AppearanceController::class, 'logo'])->authenticated();
+
+    // --- لون العيادة وشعارها: من إعدادات المالك بس (settings.manage)، مفيش دور تاني بيشوفهم
+    $r->post('/settings/accent', [AppearanceController::class, 'saveAccent'])->perm('settings.manage')->rate('settings', 30, 300);
+    $r->post('/settings/logo', [AppearanceController::class, 'saveLogo'])->perm('settings.manage')->rate('settings', 30, 300);
+
     $r->get('/settings', [SettingsController::class, 'show'])->perm('settings.manage');
     $r->post('/settings', [SettingsController::class, 'save'])->perm('settings.manage')
         ->validate(['vaccination_due_days' => ['required', 'int']], '/settings')->rate('settings', 30, 300);

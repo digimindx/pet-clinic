@@ -48,25 +48,25 @@ $dateQs = '&date=' . rawurlencode($date);
         <?php if (can('owner.write')): ?><a href="<?= e(url('/clients/new')) ?>">تسجيل عميل جديد</a><?php endif; ?>
       </p>
     <?php else: ?>
-      <table class="tbl">
+      <div class="tablewrap"><table class="tbl stack">
         <thead><tr><th>العميل</th><th>الموبايل</th><th>الحيوانات</th><th></th></tr></thead>
         <tbody>
         <?php foreach ($matches as $m): ?>
           <?php $count = (int)$m['animal_count']; ?>
           <tr>
-            <td>
+            <td data-label="العميل">
               <?= e((string)$m['full_name']) ?>
               <?php if ((string)$m['status'] === 'inactive'): ?><span class="tag off">غير نشط</span><?php endif; ?>
             </td>
-            <td class="l"><?= e((string)$m['phone_mobile']) ?></td>
-            <td class="nowrap"><?= e($count === 0 ? '—' : ar_count($count, 'حيوان واحد', 'حيوانين', 'حيوانات', 'حيوان')) ?></td>
+            <td class="l" data-label="الموبايل"><?= e((string)$m['phone_mobile']) ?></td>
+            <td class="nowrap" data-label="الحيوانات"><?= e($count === 0 ? '—' : ar_count($count, 'حيوان واحد', 'حيوانين', 'حيوانات', 'حيوان')) ?></td>
             <td class="end">
               <a class="btn s sm" href="<?= e(url('/appointments/new?owner_id=' . (int)$m['id'] . $dateQs)) ?>">اختار</a>
             </td>
           </tr>
         <?php endforeach; ?>
         </tbody>
-      </table>
+      </table></div>
       <p class="muted">لو العميل مش في النتايج، زوّد حرفين من اسمه أو جرّب برقم الموبايل.</p>
     <?php endif; ?>
   </div>
@@ -112,7 +112,10 @@ $dateQs = '&date=' . rawurlencode($date);
       </div>
       <div class="col">
         <label for="vet">الطبيب</label>
-        <select id="vet" name="vet_user_id" required>
+        <?php if ($doctors === []): ?>
+          <p class="alert" role="status">مفيش طبيب مسجل في العيادة. لازم حساب بدور «طبيب بيطري» قبل حجز أي موعد — حساب مدير النظام مش بيظهر هنا.</p>
+        <?php endif; ?>
+        <select class="in" id="vet" name="vet_user_id" required>
           <option value="">اختار الطبيب</option>
           <?php foreach ($doctors as $d): ?>
             <option value="<?= e((string)(int)$d['id']) ?>"><?= e((string)$d['display_name']) ?></option>
@@ -128,7 +131,7 @@ $dateQs = '&date=' . rawurlencode($date);
       </div>
       <div class="col">
         <label for="time_h">الوقت</label>
-        <div class="clockrow">
+        <div class="clockrow" dir="ltr">
           <select id="time_h" name="time_h" aria-label="الساعة">
             <?php for ($h = 1; $h <= 12; $h++): ?>
               <option value="<?= e((string)$h) ?>"<?= e($h === (int)$clock['h'] ? ' selected' : '') ?>><?= e((string)$h) ?></option>
@@ -149,7 +152,7 @@ $dateQs = '&date=' . rawurlencode($date);
       </div>
       <div class="col">
         <label for="duration">المدة</label>
-        <select id="duration" name="duration_min">
+        <select class="in" id="duration" name="duration_min">
           <?php foreach ($durations as $m): ?>
             <option value="<?= e((string)$m) ?>"<?= e($m === 30 ? ' selected' : '') ?>><?= e((string)$m) ?> دقيقة</option>
           <?php endforeach; ?>

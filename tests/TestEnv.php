@@ -52,6 +52,7 @@ final class TestEnv
         self::user('admin1', 'admin', 'د. أحمد مبروك', 'Admin-pass-12345');
         self::user('recep1', 'receptionist', 'منى سعيد', 'Recep-pass-12345');
         self::user('ro1', 'readonly', 'مراجع', 'Readonly-pass-123');
+        self::user('vet1', 'veterinarian', 'د. أحمد مبروك', 'Vet-pass-12345');
     }
 
     /** Reset everything that could leak between tests: clock, rate-limit files, sessions, lockouts, extra users. */

@@ -376,3 +376,123 @@ document.documentElement.className += ' js';
     }
   });
 })();
+
+/*
+ * Phone layout: the sidebar becomes a drawer behind the menu button.
+ *
+ * Plain JavaScript, no library, no build step. Without it the CSS still gives a usable page: below
+ * 900px the nav is a horizontal strip above the content (see app.css), so every link stays reachable.
+ * Nothing here decides anything; it only shows and hides the nav.
+ */
+(function () {
+  'use strict';
+
+  var btn = document.getElementById('navbtn');
+  var side = document.getElementById('side');
+  var scrim = document.getElementById('navscrim');
+  if (!btn || !side || !scrim) {
+    return;
+  }
+
+  function open() {
+    document.body.classList.add('nav-open');
+    scrim.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    var first = side.querySelector('a');
+    if (first) {
+      first.focus();
+    }
+  }
+
+  function close() {
+    if (!document.body.classList.contains('nav-open')) {
+      return;
+    }
+    document.body.classList.remove('nav-open');
+    scrim.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+  }
+
+  btn.addEventListener('click', function () {
+    if (document.body.classList.contains('nav-open')) {
+      close();
+      btn.focus();
+    } else {
+      open();
+    }
+  });
+
+  scrim.addEventListener('click', function () {
+    close();
+    btn.focus();
+  });
+
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && document.body.classList.contains('nav-open')) {
+      close();
+      btn.focus();
+    }
+  });
+
+  // A link inside the drawer navigates away; closing first avoids a flash of the open drawer.
+  side.addEventListener('click', function (ev) {
+    var a = ev.target.closest ? ev.target.closest('a') : null;
+    if (a) {
+      close();
+    }
+  });
+
+  // Widening past the drawer breakpoint must not leave the page in the drawer state.
+  var wide = window.matchMedia('(min-width: 901px)');
+  var onChange = function (mq) {
+    if (mq.matches) {
+      close();
+    }
+  };
+  if (wide.addEventListener) {
+    wide.addEventListener('change', onChange);
+  } else if (wide.addListener) {
+    wide.addListener(onChange);
+  }
+})();
+
+/*
+ * Bell: opening it marks the current notifications as read.
+ *
+ * The form inside the dropdown does the same thing without JavaScript; this only saves the click.
+ * The keys are never sent from here: the server recomputes them, so nothing can be forged.
+ */
+(function () {
+  'use strict';
+
+  var bell = document.getElementById('bell');
+  var form = document.getElementById('bell-read');
+  var badge = document.getElementById('bellcount');
+  if (!bell || !form || !badge || badge.hidden) {
+    return;
+  }
+
+  var sent = false;
+  bell.addEventListener('toggle', function () {
+    if (!bell.open || sent) {
+      return;
+    }
+    sent = true;
+    window.setTimeout(function () {
+      fetch(form.action, {
+        method: 'POST',
+        body: new FormData(form),
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'fetch' }
+      }).then(function (r) {
+        if (r.ok || r.redirected) {
+          badge.hidden = true;
+        } else {
+          sent = false;
+        }
+      }).catch(function () {
+        sent = false;
+      });
+    }, 900);
+  });
+})();

@@ -38,7 +38,7 @@ function us_reset(): void
 {
     TestEnv::fresh();
     $cid = us_cid();
-    $keep = ['admin1', 'recep1', 'ro1'];
+    $keep = ['admin1', 'recep1', 'ro1', 'vet1'];
     $rows = TestEnv::$db->all('SELECT id, username FROM users WHERE clinic_id = ?', [$cid]);
     foreach ($rows as $r) {
         if (in_array((string)$r['username'], $keep, true)) {
@@ -286,7 +286,7 @@ test('roles: the seeded manager role runs the clinic but cannot manage users', f
     ) as $r) {
         $codes[] = (string)$r['code'];
     }
-    eq(19, count($codes), 'nineteen operational permissions');
+    eq(21, count($codes), 'twenty-one operational permissions');
     ok(in_array('owner.write', $codes, true) && in_array('patient.write', $codes, true) && in_array('invoice.create', $codes, true), 'operational rights present');
     ok(!in_array('user.manage', $codes, true), 'no user.manage');
     ok(!in_array('settings.manage', $codes, true), 'no settings.manage');

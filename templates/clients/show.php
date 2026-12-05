@@ -36,7 +36,7 @@
 
 <section class="card">
   <div class="grid">
-    <div><span class="muted">الموبايل</span><div class="l"><?= e($client['phone_mobile']) ?></div></div>
+    <div><span class="muted">الموبايل</span><div><a class="callbtn" href="tel:<?= e($client['phone_mobile']) ?>"><span class="ico" aria-hidden="true">☎</span><?= e($client['phone_mobile']) ?></a></div></div>
     <div><span class="muted">رقم آخر</span><div class="l"><?= e($client['phone_alt'] ?? '—') ?></div></div>
     <div><span class="muted">البريد</span><div class="l"><?= e($client['email'] ?? '—') ?></div></div>
     <div><span class="muted">مسجّل من</span><div><?= e((string)$client['registered_on']) ?></div></div>

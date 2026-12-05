@@ -31,7 +31,7 @@ $nothing = 'مفيش مواعيد في اليوم ده.';
     <b>مواعيد <?= e($date) ?></b>
     <span class="muted"><?= e(ar_count(count($items), 'موعد واحد', 'موعدان', 'مواعيد', 'موعد')) ?></span>
   </div>
-  <table>
+  <div class="tablewrap"><table class="stack">
     <thead>
       <tr><th>الوقت</th><th>العميل</th><th>الموبايل</th><th>الحيوان</th><th>الطبيب</th><th>السبب</th><th>الحالة</th><?php if ($canWrite): ?><th>تغيير الحالة</th><?php endif; ?></tr>
     </thead>
@@ -41,16 +41,21 @@ $nothing = 'مفيش مواعيد في اليوم ده.';
     <?php else: ?>
       <?php foreach ($items as $row): ?>
         <tr<?= e((string)$row['status'] === 'cancelled' || (string)$row['status'] === 'no_show' ? ' class="off"' : '') ?>>
-          <td class="nowrap"><?= e((string)$row['when']) ?></td>
-          <td>
+          <td class="nowrap" data-label="الوقت"><?= e((string)$row['when']) ?></td>
+          <td data-label="العميل">
             <a href="<?= e(url('/clients/' . (int)$row['owner_id'])) ?>"><?= e((string)$row['owner_name']) ?></a>
             <?php if ((string)$row['owner_status'] === 'inactive'): ?><span class="tag off">غير نشط</span><?php endif; ?>
           </td>
-          <td class="l nowrap"><?= e((string)$row['phone_mobile']) ?></td>
-          <td><?= e((string)($row['patient_name'] ?? '')) ?></td>
-          <td><?= e((string)($row['vet_name'] ?? '')) ?></td>
-          <td><?= e((string)($row['reason'] ?? '')) ?></td>
-          <td><span class="tag<?= e((string)$row['status'] === 'booked' ? '' : ' off') ?>"><?= e($statusLabels[(string)$row['status']] ?? (string)$row['status']) ?></span></td>
+          <td class="l nowrap" data-label="الموبايل"><?= e((string)$row['phone_mobile']) ?></td>
+          <td data-label="الحيوان"><?= e((string)($row['patient_name'] ?? '')) ?></td>
+          <td data-label="الطبيب"><?= e((string)($row['vet_name'] ?? '')) ?></td>
+          <td data-label="السبب">
+            <?= e((string)($row['reason'] ?? '')) ?>
+            <?php if ($canVisit && (string)($row['patient_name'] ?? '') !== '' && in_array((string)$row['status'], ['booked', 'arrived'], true)): ?>
+              <a class="btn s sm" href="<?= e(url('/visits/new?appointment_id=' . (int)$row['id'])) ?>">ابدأ الفحص</a>
+            <?php endif; ?>
+          </td>
+          <td data-label="الحالة"><span class="tag<?= e((string)$row['status'] === 'booked' ? '' : ' off') ?>"><?= e($statusLabels[(string)$row['status']] ?? (string)$row['status']) ?></span></td>
           <?php if ($canWrite): ?>
           <td>
             <form method="post" action="<?= e(url('/appointments/' . (int)$row['id'] . '/status')) ?>">
@@ -62,11 +67,12 @@ $nothing = 'مفيش مواعيد في اليوم ده.';
               </select>
               <button class="btn s sm" type="submit">حفظ</button>
             </form>
+            <a class="btn s sm" href="<?= e(url('/appointments/' . (int)$row['id'] . '/edit')) ?>">تعديل</a>
           </td>
           <?php endif; ?>
         </tr>
       <?php endforeach; ?>
     <?php endif; ?>
     </tbody>
-  </table>
+  </table></div>
 </div>

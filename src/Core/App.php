@@ -3,14 +3,17 @@ declare(strict_types=1);
 
 namespace Clinic\Core;
 
+use Clinic\Controllers\AppearanceController;
 use Clinic\Controllers\AppointmentsController;
 use Clinic\Controllers\AuthController;
 use Clinic\Controllers\ClientsController;
 use Clinic\Controllers\DashboardController;
 use Clinic\Controllers\FollowUpsController;
+use Clinic\Controllers\NotificationsController;
 use Clinic\Controllers\RolesController;
 use Clinic\Controllers\SettingsController;
 use Clinic\Controllers\UsersController;
+use Clinic\Controllers\VisitsController;
 use Clinic\Http\Middleware\Authenticate;
 use Clinic\Http\Middleware\Authorize;
 use Clinic\Http\Middleware\ErrorBoundary;
@@ -22,6 +25,7 @@ use Clinic\Http\Middleware\VerifyCsrf;
 use Clinic\Repositories\Appointments;
 use Clinic\Repositories\FollowUps;
 use Clinic\Repositories\Lookups;
+use Clinic\Repositories\Notifications;
 use Clinic\Repositories\Owners;
 use Clinic\Repositories\Patients;
 use Clinic\Repositories\Users;
@@ -88,7 +92,8 @@ final class App
         $users = new Users($db);
         $followUps = new FollowUps($db);
         $appointments = new Appointments($db);
-        $factory = static function (string $class) use ($auth, $view, $db, $audit, $config, $owners, $patients, $lookups, $visits, $users, $followUps, $appointments) {
+        $crypto = Crypto::fromStorage($config->path('storage'));
+        $factory = static function (string $class) use ($auth, $view, $db, $audit, $config, $owners, $patients, $lookups, $visits, $users, $followUps, $appointments, $crypto) {
             return match ($class) {
                 AuthController::class => new AuthController($auth, $view, $config, $db),
                 DashboardController::class => new DashboardController($view, $db, $auth),
@@ -98,6 +103,9 @@ final class App
                 AppointmentsController::class => new AppointmentsController($view, $db, $auth, $audit, $appointments, $owners, $patients),
                 FollowUpsController::class => new FollowUpsController($view, $db, $auth, $audit, $followUps, new Settings($db)),
                 SettingsController::class => new SettingsController($view, $db, $auth, $audit, new Settings($db)),
+                AppearanceController::class => new AppearanceController($db, $audit, new Settings($db)),
+                NotificationsController::class => new NotificationsController($db, $auth, new Notifications($db)),
+                VisitsController::class => new VisitsController($view, $db, $auth, $audit, $crypto),
                 default => throw new \LogicException('Unknown controller ' . $class),
             };
         };

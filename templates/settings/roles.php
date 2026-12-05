@@ -24,35 +24,44 @@
   <?php endforeach; ?>
 </div>
 
-<form class="card form" method="post" action="<?= e(url('/settings/roles')) ?>">
+<form class="form perms" method="post" action="<?= e(url('/settings/roles')) ?>">
   <?= e(csrf_field()) ?>
   <input type="hidden" name="role_id" value="<?= e((string)(int)$current['id']) ?>">
 
-  <div class="sechead">
-    <b>صلاحيات دور <?= e($current['name_ar']) ?></b>
-    <span class="muted"><?= e((string)(int)($counts[(int)$current['id']] ?? 0)) ?> مستخدم على الدور ده</span>
+  <div class="card">
+    <div class="sechead">
+      <b>صلاحيات دور <?= e($current['name_ar']) ?></b>
+      <span class="muted"><?= e((string)(int)($counts[(int)$current['id']] ?? 0)) ?> مستخدم على الدور ده</span>
+    </div>
+    <?php if ($isOwnerRole): ?>
+      <div class="alert warn">دور مالك العيادة: صلاحية إدارة المستخدمين ثابتة معاه، عشان مايتقفلش عليك الوصول للشاشة دي.</div>
+    <?php endif; ?>
+    <p class="muted">كل تصنيف في كارت لوحده، وكل صلاحية في سطر: المربع، الاسم بالعربي، والاسم الإنجليزي تحته.</p>
   </div>
 
-  <?php if ($isOwnerRole): ?>
-    <div class="alert warn">دور مالك العيادة: صلاحية إدارة المستخدمين ثابتة معاه، عشان مايتقفلش عليك الوصول للشاشة دي.</div>
-  <?php endif; ?>
-
+  <div class="permcards">
   <?php foreach ($groups as $g): ?>
-    <div class="sechead"><b><?= e($g['label']) ?></b></div>
-    <div class="grid">
-      <?php foreach ($g['items'] as $it): ?>
-        <div>
-          <label class="check">
-            <input type="checkbox" name="permissions[]" value="<?= e((string)(int)$it['id']) ?>"
-                   <?= e($it['on'] ? 'checked' : '') ?> <?= e($it['locked'] ? 'disabled' : '') ?>>
-            <?= e($it['label']) ?>
-          </label>
-          <div class="hint l"><?= e($it['code']) ?></div>
-          <?php if ($it['locked']): ?><input type="hidden" name="permissions[]" value="<?= e((string)(int)$it['id']) ?>"><?php endif; ?>
-        </div>
-      <?php endforeach; ?>
-    </div>
+    <?php $wide = count($g['items']) > 6; ?>
+    <section class="card permcard<?= e($wide ? ' wide' : '') ?>">
+      <h3 class="permhead"><?= e($g['label']) ?></h3>
+      <ul class="permlist">
+        <?php foreach ($g['items'] as $it): ?>
+          <li class="permrow<?= e($it['on'] ? ' on' : '') ?>">
+            <label class="check">
+              <input type="checkbox" name="permissions[]" value="<?= e((string)(int)$it['id']) ?>"
+                     <?= e($it['on'] ? 'checked' : '') ?> <?= e($it['locked'] ? 'disabled' : '') ?>>
+              <span class="permtext">
+                <span class="permlabel"><?= e($it['label']) ?></span>
+                <span class="hint l"><?= e($it['code']) ?></span>
+              </span>
+            </label>
+            <?php if ($it['locked']): ?><input type="hidden" name="permissions[]" value="<?= e((string)(int)$it['id']) ?>"><?php endif; ?>
+          </li>
+        <?php endforeach; ?>
+      </ul>
+    </section>
   <?php endforeach; ?>
+  </div>
 
-  <button type="submit" class="btn">حفظ صلاحيات الدور</button>
+  <p><button type="submit" class="btn">حفظ صلاحيات الدور</button></p>
 </form>

@@ -49,14 +49,16 @@ final class AppointmentsController
         $today = new DateTimeImmutable('today', new DateTimeZone($tz));
         $date = $this->day((string)($req->attrs['input']['date'] ?? ''), $today);
 
+        // الطبيب يشوف مواعيده هو بس. الأدمن والمدير (appointment.read_all) بيشوفوا كل العيادة.
+        $scope = appt_scope();
         [$from, $to] = $this->appointments->dayRange($date->format('Y-m-d'), $tz);
-        $rows = $this->appointments->between($this->cid(), $from, $to);
+        $rows = $this->appointments->between($this->cid(), $from, $to, $scope);
 
         // Week strip, Monday first, so the clinic sees the shape of the week without a grid.
         $monday = $date->modify('monday this week');
         [$wFrom] = $this->appointments->dayRange($monday->format('Y-m-d'), $tz);
         [, $wTo] = $this->appointments->dayRange($monday->modify('+6 days')->format('Y-m-d'), $tz);
-        $counts = $this->appointments->countsByDay($this->cid(), $wFrom, $wTo, $tz);
+        $counts = $this->appointments->countsByDay($this->cid(), $wFrom, $wTo, $tz, $scope);
         $week = [];
         foreach (['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'] as $i => $label) {
             $d = $monday->modify('+' . $i . ' days');
@@ -92,6 +94,8 @@ final class AppointmentsController
             'items' => $items,
             'statusLabels' => Appointments::LABELS,
             'canWrite' => can('appointment.write'),
+            'canVisit' => can('visit.write'),
+            'seesAll' => $scope === null,
         ]));
     }
 
@@ -198,11 +202,112 @@ final class AppointmentsController
         return Response::redirect($req->url('/appointments?date=' . $date));
     }
 
+    /** GET /appointments/{id}/edit — تعديل الطبيب المسؤول أو الوقت. الطبيب يعدّل مواعيده هو بس. */
+    public function edit(Request $req): Response
+    {
+        $cid = $this->cid();
+        $appointment = $this->appointments->find($cid, (int)($req->attrs['route']->params['id'] ?? 0));
+        if ($appointment === null || !$this->own($appointment)) {
+            throw new HttpException(404);
+        }
+        $vars = Layout::vars($this->db, $this->auth);
+        $tz = (string)$vars['clinicTz'];
+        $local = (new DateTimeImmutable((string)$appointment['starts_at'], new DateTimeZone('UTC')))
+            ->setTimezone(new DateTimeZone($tz));
+        $doctors = $this->appointments->doctors($cid);
+        $vetId = (int)($appointment['vet_user_id'] ?? 0);
+        $known = false;
+        foreach ($doctors as $d) {
+            if ((int)$d['id'] === $vetId) {
+                $known = true;
+                break;
+            }
+        }
+
+        return Response::html($this->view->render('appointments/edit', $vars + [
+            'title' => 'تعديل موعد',
+            'active' => 'appointments',
+            'searchQ' => '',
+            'appointment' => $appointment,
+            'date' => $local->format('Y-m-d'),
+            'clock' => [
+                'h' => (int)$local->format('g'),
+                'm' => (int)$local->format('i'),
+                'ap' => $local->format('a') === 'am' ? 'am' : 'pm',
+            ],
+            'minutes' => $this->minuteOptions((int)$local->format('i')),
+            'durations' => self::DURATIONS,
+            'doctors' => $doctors,
+            'vetId' => $vetId,
+            // الموعد القديم اللي الطبيب المسؤول عليه حساب مش طبيب (مدير النظام مثلًا): لازم يتحوّل لطبيب حقيقي.
+            'legacyVet' => $vetId > 0 && !$known,
+            'reason' => (string)($appointment['reason'] ?? ''),
+            'duration' => (int)$appointment['duration_min'],
+            'action' => url('/appointments/' . (int)$appointment['id']),
+        ]));
+    }
+
+    /** POST /appointments/{id} — الطبيب المسؤول والوقت والمدة والسبب. */
+    public function update(Request $req): Response
+    {
+        $cid = $this->cid();
+        $appointment = $this->appointments->find($cid, (int)($req->attrs['route']->params['id'] ?? 0));
+        if ($appointment === null || !$this->own($appointment)) {
+            throw new HttpException(404);
+        }
+        $in = $req->attrs['input'];
+        $vars = Layout::vars($this->db, $this->auth);
+        $tz = (string)$vars['clinicTz'];
+        $today = new DateTimeImmutable('today', new DateTimeZone($tz));
+        $id = (int)$appointment['id'];
+        $back = '/appointments/' . $id . '/edit';
+
+        $date = $this->day((string)$in['date'], $today)->format('Y-m-d');
+        $duration = (int)($in['duration_min'] ?? 30);
+        $reason = trim((string)($in['reason'] ?? ''));
+        $time = $this->composeTime($in);
+        if ($time === null) {
+            return $this->back($req, $back, 'اختار الساعة والدقيقة وص أو م.');
+        }
+        if (!in_array($duration, self::DURATIONS, true)) {
+            $duration = 30;
+        }
+        $vetId = (int)($in['vet_user_id'] ?? 0);
+        $doctor = null;
+        foreach ($this->appointments->doctors($cid) as $d) {
+            if ((int)$d['id'] === $vetId) {
+                $doctor = $d;
+                break;
+            }
+        }
+        if ($doctor === null) {
+            return $this->back($req, $back, 'اختار الطبيب المسؤول عن الموعد.');
+        }
+        $startsLocal = new DateTimeImmutable($date . ' ' . $time . ':00', new DateTimeZone($tz));
+        $startsUtc = $startsLocal->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        if ($this->appointments->clash($cid, $vetId, $startsUtc, $duration, $id)) {
+            return $this->back($req, $back, 'الطبيب عنده موعد في الوقت ده. اختار وقت تاني أو طبيب تاني.');
+        }
+
+        $this->appointments->update($cid, $id, [
+            'vet_user_id' => $vetId,
+            'starts_at' => $startsUtc,
+            'duration_min' => $duration,
+            'reason' => $reason === '' ? null : $reason,
+        ]);
+        $this->audit->log($cid, $this->uid(), 'appointment.updated', 'appointment', $id, [
+            'fields' => array_values(array_filter(['vet_user_id', 'starts_at', 'duration_min', $reason === '' ? null : 'reason'])),
+        ], $req->ip());
+
+        Context::$session?->flash('notice', 'الموعد اتعدل: ' . ar_date($startsLocal) . ' الساعة ' . ar_time($startsLocal) . ' مع ' . (string)$doctor['display_name'] . '.');
+        return Response::redirect($req->url('/appointments?date=' . $date));
+    }
+
     public function setStatus(Request $req): Response
     {
         $cid = $this->cid();
         $appointment = $this->appointments->find($cid, (int)($req->attrs['route']->params['id'] ?? 0));
-        if ($appointment === null) {
+        if ($appointment === null || !$this->own($appointment)) {
             throw new HttpException(404);
         }
         $status = (string)$req->attrs['input']['status'];
@@ -332,6 +437,12 @@ final class AppointmentsController
             'SELECT 1 FROM patients WHERE clinic_id = ? AND id = ? AND owner_id = ? AND deleted_at IS NULL',
             [$this->cid(), $patientId, $ownerId]
         ) !== null;
+    }
+
+    /** الموعد بتاع الطبيب الحالي؟ الأدمن والمدير بيرجعوا true لأي موعد. */
+    private function own(array $appointment): bool
+    {
+        return appt_scope() === null || (int)($appointment['vet_user_id'] ?? 0) === $this->uid();
     }
 
     private function cid(): int

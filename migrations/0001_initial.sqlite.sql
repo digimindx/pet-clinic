@@ -31,6 +31,7 @@ CREATE TABLE users (
   locked_until TEXT CHECK (locked_until IS NULL OR COALESCE(datetime(locked_until) = locked_until, 0)),
   password_changed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (password_changed_at IS NULL OR COALESCE(datetime(password_changed_at) = password_changed_at, 0)),
   must_change_password INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0,1)),
+  theme VARCHAR(10) NOT NULL DEFAULT 'light' CHECK (theme IN ('light','dark','system')),
   totp_secret_enc TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (created_at IS NULL OR COALESCE(datetime(created_at) = created_at, 0)),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (updated_at IS NULL OR COALESCE(datetime(updated_at) = updated_at, 0)),
@@ -325,6 +326,10 @@ CREATE TABLE visits (
   diagnosis_enc TEXT,
   treatment_enc TEXT,
   notes_enc TEXT,
+  exam_enc TEXT,
+  follow_up_on DATE,
+  appointment_id INTEGER,
+  key_version INTEGER NOT NULL DEFAULT 1,
   status VARCHAR(10) NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
   closed_at TEXT CHECK (closed_at IS NULL OR COALESCE(datetime(closed_at) = closed_at, 0)),
   legacy_code VARCHAR(17),
@@ -332,6 +337,7 @@ CREATE TABLE visits (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (updated_at IS NULL OR COALESCE(datetime(updated_at) = updated_at, 0)),
   created_by INTEGER,
   CONSTRAINT uq_visits_tenant UNIQUE (clinic_id, id),
+  CONSTRAINT fk_visits_appointment_id FOREIGN KEY (clinic_id, appointment_id) REFERENCES appointments (clinic_id, id) ON DELETE RESTRICT,
   CONSTRAINT fk_visits_patient_id FOREIGN KEY (clinic_id, patient_id) REFERENCES patients (clinic_id, id) ON DELETE RESTRICT,
   CONSTRAINT fk_visits_vet_user_id FOREIGN KEY (clinic_id, vet_user_id) REFERENCES users (clinic_id, id) ON DELETE RESTRICT,
   CONSTRAINT fk_visits_created_by FOREIGN KEY (clinic_id, created_by) REFERENCES users (clinic_id, id) ON DELETE RESTRICT
@@ -339,6 +345,7 @@ CREATE TABLE visits (
 CREATE INDEX ix_visits_clinic_id_patient_id_visit_at ON visits (clinic_id, patient_id, visit_at);
 CREATE INDEX ix_visits_clinic_id_visit_at ON visits (clinic_id, visit_at);
 CREATE INDEX ix_visits_clinic_id_vet_user_id ON visits (clinic_id, vet_user_id);
+CREATE INDEX ix_visits_clinic_id_appointment_id ON visits (clinic_id, appointment_id);
 CREATE INDEX ix_visits_clinic_id_created_by ON visits (clinic_id, created_by);
 CREATE TABLE visit_systems (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -625,3 +632,13 @@ CREATE TABLE schema_migrations (
   applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (applied_at IS NULL OR COALESCE(datetime(applied_at) = applied_at, 0)),
   CONSTRAINT uq_schema_migrations_version UNIQUE (version)
 );
+CREATE TABLE notification_reads (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  clinic_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  notif_key VARCHAR(120) NOT NULL,
+  read_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (read_at IS NULL OR COALESCE(datetime(read_at) = read_at, 0)),
+  CONSTRAINT uq_notification_reads UNIQUE (clinic_id, user_id, notif_key),
+  CONSTRAINT fk_notification_reads_user FOREIGN KEY (clinic_id, user_id) REFERENCES users (clinic_id, id) ON DELETE CASCADE
+);
+CREATE INDEX ix_notification_reads_user ON notification_reads (clinic_id, user_id);

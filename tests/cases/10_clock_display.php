@@ -89,3 +89,28 @@ test('clock: a timestamp that carries a date shows a readable time next to it', 
     has($body, '2026-05-01 · 12:05 م');
     lacks($body, '2026-05-01 11:05', 'no 24-hour date-time string on screen');
 });
+
+test('clock: the time row reads hour, separator, minute, ص/م left to right, so 9:00 ص looks like 9:00 ص', function () {
+    ap_reset();
+    $o = cl_owner('منى سعيد', '01001234567');
+    cl_patient($o, 'لونا');
+    $c = cl_login();
+    $page = $c->get('/appointments/new?owner_id=' . $o)->body;
+
+    // The row is an LTR island inside the RTL page. Without it the flex row lays out
+    // right to left and the hour lands where the minutes should be read.
+    has($page, 'class="clockrow" dir="ltr"');
+    $h = strpos($page, 'id="time_h"');
+    $sep = strpos($page, 'class="clocksep"');
+    $m = strpos($page, 'id="time_m"');
+    $ap = strpos($page, 'id="time_ap"');
+    ok($h !== false && $sep !== false && $m !== false && $ap !== false, 'hour, separator, minute and ص/م are all in the form');
+    ok($h < $sep && $sep < $m && $m < $ap, 'DOM order is hour, separator, minute, ص/م');
+
+    // And a 9:00 ص booking reads that way in the list it lands in.
+    $base = ['owner_id' => (string)$o, 'patient_id' => (string)cl_patient($o, 'لونا'),
+        'vet_user_id' => (string)ap_vet_id(), 'date' => ap_today(), 'duration_min' => '30'];
+    $t = $c->token('/appointments/new?owner_id=' . $o);
+    eq($c->post('/appointments', ['_csrf' => $t, 'time_h' => '9', 'time_m' => '0', 'time_ap' => 'am'] + $base)->status, 303);
+    has($c->get('/appointments')->body, 'من 9:00 ص إلى 9:30 ص');
+});
