@@ -13,6 +13,7 @@ use Clinic\Controllers\NotificationsController;
 use Clinic\Controllers\RolesController;
 use Clinic\Controllers\SettingsController;
 use Clinic\Controllers\UsersController;
+use Clinic\Controllers\VisitFilesController;
 use Clinic\Controllers\VisitsController;
 use Clinic\Http\Middleware\Authenticate;
 use Clinic\Http\Middleware\Authorize;
@@ -106,6 +107,7 @@ final class App
                 AppearanceController::class => new AppearanceController($db, $audit, new Settings($db)),
                 NotificationsController::class => new NotificationsController($db, $auth, new Notifications($db)),
                 VisitsController::class => new VisitsController($view, $db, $auth, $audit, $crypto),
+                VisitFilesController::class => new VisitFilesController($db, $audit, $crypto, $config),
                 default => throw new \LogicException('Unknown controller ' . $class),
             };
         };

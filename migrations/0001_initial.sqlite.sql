@@ -326,6 +326,16 @@ CREATE TABLE visits (
   diagnosis_enc TEXT,
   treatment_enc TEXT,
   notes_enc TEXT,
+  temp_c NUMERIC(4,1),
+  heart_rate INTEGER,
+  resp_rate INTEGER,
+  mucous VARCHAR(20),
+  crt VARCHAR(10),
+  hydration VARCHAR(20),
+  bcs SMALLINT,
+  pain SMALLINT,
+  extras_enc TEXT,
+  follow_up_appointment_id INTEGER,
   exam_enc TEXT,
   follow_up_on DATE,
   appointment_id INTEGER,
@@ -346,6 +356,7 @@ CREATE INDEX ix_visits_clinic_id_patient_id_visit_at ON visits (clinic_id, patie
 CREATE INDEX ix_visits_clinic_id_visit_at ON visits (clinic_id, visit_at);
 CREATE INDEX ix_visits_clinic_id_vet_user_id ON visits (clinic_id, vet_user_id);
 CREATE INDEX ix_visits_clinic_id_appointment_id ON visits (clinic_id, appointment_id);
+CREATE INDEX ix_visits_clinic_id_follow_up_appointment_id ON visits (clinic_id, follow_up_appointment_id);
 CREATE INDEX ix_visits_clinic_id_created_by ON visits (clinic_id, created_by);
 CREATE TABLE visit_systems (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -450,6 +461,9 @@ CREATE TABLE visit_medications (
   frequency VARCHAR(100),
   duration VARCHAR(100),
   instructions TEXT,
+  route VARCHAR(20),
+  injected_in_clinic INTEGER NOT NULL DEFAULT 0,
+  sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (created_at IS NULL OR COALESCE(datetime(created_at) = created_at, 0)),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (updated_at IS NULL OR COALESCE(datetime(updated_at) = updated_at, 0)),
   created_by INTEGER,
@@ -642,3 +656,41 @@ CREATE TABLE notification_reads (
   CONSTRAINT fk_notification_reads_user FOREIGN KEY (clinic_id, user_id) REFERENCES users (clinic_id, id) ON DELETE CASCADE
 );
 CREATE INDEX ix_notification_reads_user ON notification_reads (clinic_id, user_id);
+
+-- 0008: الفحص الكامل — العلامات الحيوية، حقول زيادة حسب النوع، حقن العيادة، والمرفقات.
+CREATE TABLE species_exam_fields (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  clinic_id INTEGER NOT NULL,
+  species_code VARCHAR(30) NOT NULL,
+  code VARCHAR(40) NOT NULL,
+  label_ar VARCHAR(100) NOT NULL,
+  kind VARCHAR(10) NOT NULL DEFAULT 'text' CHECK (kind IN ('text','number','select')),
+  unit VARCHAR(20),
+  options VARCHAR(255),
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (created_at IS NULL OR COALESCE(datetime(created_at) = created_at, 0)),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (updated_at IS NULL OR COALESCE(datetime(updated_at) = updated_at, 0)),
+  CONSTRAINT uq_species_exam_fields_tenant UNIQUE (clinic_id, id),
+  CONSTRAINT uq_species_exam_fields_code UNIQUE (clinic_id, species_code, code)
+);
+CREATE INDEX ix_species_exam_fields_lookup ON species_exam_fields (clinic_id, species_code, sort_order);
+CREATE TABLE visit_attachments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  clinic_id INTEGER NOT NULL,
+  visit_id INTEGER NOT NULL,
+  kind VARCHAR(20) NOT NULL DEFAULT 'photo' CHECK (kind IN ('xray','photo','doc')),
+  filename VARCHAR(255) NOT NULL,
+  mime VARCHAR(100) NOT NULL,
+  byte_size INTEGER NOT NULL CHECK (byte_size > 0),
+  sha256 VARCHAR(64) NOT NULL,
+  storage_key VARCHAR(160) NOT NULL,
+  note VARCHAR(255),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (created_at IS NULL OR COALESCE(datetime(created_at) = created_at, 0)),
+  created_by INTEGER,
+  CONSTRAINT uq_visit_attachments_tenant UNIQUE (clinic_id, id),
+  CONSTRAINT uq_visit_attachments_storage_key UNIQUE (storage_key),
+  CONSTRAINT fk_visit_attachments_visit_id FOREIGN KEY (clinic_id, visit_id) REFERENCES visits (clinic_id, id) ON DELETE RESTRICT,
+  CONSTRAINT fk_visit_attachments_created_by FOREIGN KEY (clinic_id, created_by) REFERENCES users (clinic_id, id) ON DELETE RESTRICT
+);
+CREATE INDEX ix_visit_attachments_clinic_id_visit_id ON visit_attachments (clinic_id, visit_id);
+CREATE INDEX ix_visit_attachments_clinic_id_created_by ON visit_attachments (clinic_id, created_by);

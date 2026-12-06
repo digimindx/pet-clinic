@@ -286,8 +286,9 @@ test('roles: the seeded manager role runs the clinic but cannot manage users', f
     ) as $r) {
         $codes[] = (string)$r['code'];
     }
-    eq(21, count($codes), 'twenty-one operational permissions');
+    eq(20, count($codes), 'twenty operational permissions');
     ok(in_array('owner.write', $codes, true) && in_array('patient.write', $codes, true) && in_array('invoice.create', $codes, true), 'operational rights present');
+    ok(!in_array('visit.read_all', $codes, true), 'the manager does not read every doctor examinations');
     ok(!in_array('user.manage', $codes, true), 'no user.manage');
     ok(!in_array('settings.manage', $codes, true), 'no settings.manage');
     ok(!in_array('audit.view', $codes, true), 'no audit access');

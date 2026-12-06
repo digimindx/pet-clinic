@@ -11,6 +11,7 @@ use Clinic\Controllers\NotificationsController;
 use Clinic\Controllers\RolesController;
 use Clinic\Controllers\SettingsController;
 use Clinic\Controllers\UsersController;
+use Clinic\Controllers\VisitFilesController;
 use Clinic\Controllers\VisitsController;
 use Clinic\Core\Router;
 
@@ -132,23 +133,48 @@ return static function (Router $r): void {
         ->validate(['status' => ['required', 'in:booked,arrived,done,cancelled,no_show']], '/appointments')
         ->rate('appointments', 60, 300);
 
-    // --- الفحوصات: بتتفتح من موعد، والنص الطبي بيتقرا بـ visit.read_clinical
-    $r->get('/visits/new', [VisitsController::class, 'create'])->perm('visit.write')
+    // --- الفحوصات: wizard بخطوات (كل خطوة شاشة)، والنص الطبي بيتقرا بـ visit.read_clinical
+    $r->get('/visits/new', [VisitsController::class, 'start'])->perm('visit.write')
         ->validate(['appointment_id' => ['int']], '/appointments');
-    $r->post('/visits', [VisitsController::class, 'store'])->perm('visit.write')
-        ->validate(['appointment_id' => ['int'], 'weight_g' => ['string', 'max:7'], 'follow_up_on' => ['string', 'max:10'],
-            'complaint' => ['string', 'max:2000'], 'exam' => ['string', 'max:4000'], 'diagnosis' => ['string', 'max:2000'],
-            'treatment' => ['string', 'max:4000'], 'notes' => ['string', 'max:2000']], '/appointments')
-        ->rate('visits', 60, 300);
+    $r->get('/visits/{id:int}/wizard/{step:int}', [VisitsController::class, 'wizard'])->perm('visit.write');
+    $r->post('/visits/{id:int}/wizard/{step:int}', [VisitsController::class, 'step'])->perm('visit.write')
+        ->validate([
+            'weight_g' => ['string', 'max:7'], 'temp_c' => ['string', 'max:4'],
+            'heart_rate' => ['string', 'max:3'], 'resp_rate' => ['string', 'max:3'],
+            'mucous' => ['string', 'max:30'], 'crt' => ['string', 'max:30'], 'hydration' => ['string', 'max:30'],
+            'bcs' => ['string', 'max:1'], 'pain' => ['string', 'max:2'],
+            'complaint' => ['string', 'max:2000'], 'exam' => ['string', 'max:4000'],
+            'diagnosis' => ['string', 'max:2000'], 'treatment' => ['string', 'max:4000'],
+            'notes' => ['string', 'max:2000'], 'follow_up_on' => ['string', 'max:10'],
+        ], '/visits/{id}/wizard/{step}')
+        ->rate('visits', 240, 300);
+    // الحفظ التلقائي: نفس الخطوة، من غير تحقق ومن غير انتقال
+    $r->post('/visits/{id:int}/wizard/{step:int}/autosave', [VisitsController::class, 'autosave'])->perm('visit.write')
+        ->validate([
+            'weight_g' => ['string', 'max:7'], 'temp_c' => ['string', 'max:4'],
+            'heart_rate' => ['string', 'max:3'], 'resp_rate' => ['string', 'max:3'],
+            'mucous' => ['string', 'max:30'], 'crt' => ['string', 'max:30'], 'hydration' => ['string', 'max:30'],
+            'bcs' => ['string', 'max:1'], 'pain' => ['string', 'max:2'],
+            'complaint' => ['string', 'max:2000'], 'exam' => ['string', 'max:4000'],
+            'diagnosis' => ['string', 'max:2000'], 'treatment' => ['string', 'max:4000'],
+            'notes' => ['string', 'max:2000'], 'follow_up_on' => ['string', 'max:10'],
+        ], '/visits/{id}/wizard/{step}')
+        ->rate('visits_autosave', 600, 300);
     $r->get('/visits/{id:int}', [VisitsController::class, 'show'])->perm('visit.read');
     $r->get('/visits/{id:int}/edit', [VisitsController::class, 'edit'])->perm('visit.write');
-    $r->post('/visits/{id:int}', [VisitsController::class, 'update'])->perm('visit.write')
-        ->validate(['weight_g' => ['string', 'max:7'], 'follow_up_on' => ['string', 'max:10'],
-            'complaint' => ['string', 'max:2000'], 'exam' => ['string', 'max:4000'], 'diagnosis' => ['string', 'max:2000'],
-            'treatment' => ['string', 'max:4000'], 'notes' => ['string', 'max:2000']], '/visits')
-        ->rate('visits', 60, 300);
     $r->post('/visits/{id:int}/close', [VisitsController::class, 'close'])->perm('visit.close')
         ->rate('visits', 60, 300);
+    $r->post('/visits/{id:int}/addenda', [VisitsController::class, 'addendum'])->perm('visit.close')
+        ->validate(['note' => ['required', 'string', 'max:4000']], '/visits/{id}')
+        ->rate('visits', 60, 300);
+    $r->get('/visits/{id:int}/prescription', [VisitsController::class, 'prescription'])->perm('visit.read');
+
+    // --- مرفقات الفحص: JPG/PNG/PDF، 10 ميجا، مشفرة في storage/attachments بره الـ web root
+    $r->post('/visits/{id:int}/attachments', [VisitFilesController::class, 'upload'])->perm('visit.write')
+        ->rate('visitfiles', 60, 300);
+    $r->get('/visits/{id:int}/attachments/{aid:int}', [VisitFilesController::class, 'download'])->perm('visit.read');
+    $r->post('/visits/{id:int}/attachments/{aid:int}/delete', [VisitFilesController::class, 'remove'])
+        ->perm('visit.write')->rate('visitfiles', 60, 300);
 
     // --- متابعة التطعيمات: من يستحق تطعيم خلال نافذة الإعدادات أو فات، وتسجيل نتيجة التواصل
     $r->get('/follow-ups/vaccinations', [FollowUpsController::class, 'index'])->perm('patient.read', 'vaccination.write')

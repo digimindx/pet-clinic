@@ -60,6 +60,7 @@ CREATE TABLE users (
   locked_until TEXT CHECK (locked_until IS NULL OR COALESCE(datetime(locked_until) = locked_until, 0)),
   password_changed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (password_changed_at IS NULL OR COALESCE(datetime(password_changed_at) = password_changed_at, 0)),
   must_change_password INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0,1)),
+  theme VARCHAR(10) NOT NULL DEFAULT 'light' CHECK (theme IN ('light','dark','system')),
   totp_secret_enc TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (created_at IS NULL OR COALESCE(datetime(created_at) = created_at, 0)),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (updated_at IS NULL OR COALESCE(datetime(updated_at) = updated_at, 0)),
@@ -354,6 +355,20 @@ CREATE TABLE visits (
   diagnosis_enc TEXT,
   treatment_enc TEXT,
   notes_enc TEXT,
+  temp_c NUMERIC(4,1),
+  heart_rate INTEGER,
+  resp_rate INTEGER,
+  mucous VARCHAR(20),
+  crt VARCHAR(10),
+  hydration VARCHAR(20),
+  bcs SMALLINT,
+  pain SMALLINT,
+  extras_enc TEXT,
+  follow_up_appointment_id INTEGER,
+  exam_enc TEXT,
+  follow_up_on DATE,
+  appointment_id INTEGER,
+  key_version INTEGER NOT NULL DEFAULT 1,
   status VARCHAR(10) NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
   closed_at TEXT CHECK (closed_at IS NULL OR COALESCE(datetime(closed_at) = closed_at, 0)),
   legacy_code VARCHAR(17),
@@ -361,6 +376,7 @@ CREATE TABLE visits (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (updated_at IS NULL OR COALESCE(datetime(updated_at) = updated_at, 0)),
   created_by INTEGER,
   CONSTRAINT uq_visits_tenant UNIQUE (clinic_id, id),
+  CONSTRAINT fk_visits_appointment_id FOREIGN KEY (clinic_id, appointment_id) REFERENCES appointments (clinic_id, id) ON DELETE RESTRICT,
   CONSTRAINT fk_visits_patient_id FOREIGN KEY (clinic_id, patient_id) REFERENCES patients (clinic_id, id) ON DELETE RESTRICT,
   CONSTRAINT fk_visits_vet_user_id FOREIGN KEY (clinic_id, vet_user_id) REFERENCES users (clinic_id, id) ON DELETE RESTRICT,
   CONSTRAINT fk_visits_created_by FOREIGN KEY (clinic_id, created_by) REFERENCES users (clinic_id, id) ON DELETE RESTRICT
@@ -368,6 +384,8 @@ CREATE TABLE visits (
 CREATE INDEX ix_visits_clinic_id_patient_id_visit_at ON visits (clinic_id, patient_id, visit_at);
 CREATE INDEX ix_visits_clinic_id_visit_at ON visits (clinic_id, visit_at);
 CREATE INDEX ix_visits_clinic_id_vet_user_id ON visits (clinic_id, vet_user_id);
+CREATE INDEX ix_visits_clinic_id_appointment_id ON visits (clinic_id, appointment_id);
+CREATE INDEX ix_visits_clinic_id_follow_up_appointment_id ON visits (clinic_id, follow_up_appointment_id);
 CREATE INDEX ix_visits_clinic_id_created_by ON visits (clinic_id, created_by);
 CREATE TABLE visit_systems (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -472,6 +490,9 @@ CREATE TABLE visit_medications (
   frequency VARCHAR(100),
   duration VARCHAR(100),
   instructions TEXT,
+  route VARCHAR(20),
+  injected_in_clinic INTEGER NOT NULL DEFAULT 0,
+  sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (created_at IS NULL OR COALESCE(datetime(created_at) = created_at, 0)),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (updated_at IS NULL OR COALESCE(datetime(updated_at) = updated_at, 0)),
   created_by INTEGER,
@@ -654,6 +675,54 @@ CREATE TABLE schema_migrations (
   applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (applied_at IS NULL OR COALESCE(datetime(applied_at) = applied_at, 0)),
   CONSTRAINT uq_schema_migrations_version UNIQUE (version)
 );
+CREATE TABLE notification_reads (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  clinic_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  notif_key VARCHAR(120) NOT NULL,
+  read_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (read_at IS NULL OR COALESCE(datetime(read_at) = read_at, 0)),
+  CONSTRAINT uq_notification_reads UNIQUE (clinic_id, user_id, notif_key),
+  CONSTRAINT fk_notification_reads_user FOREIGN KEY (clinic_id, user_id) REFERENCES users (clinic_id, id) ON DELETE CASCADE
+);
+CREATE INDEX ix_notification_reads_user ON notification_reads (clinic_id, user_id);
+
+-- 0008: الفحص الكامل — العلامات الحيوية، حقول زيادة حسب النوع، حقن العيادة، والمرفقات.
+CREATE TABLE species_exam_fields (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  clinic_id INTEGER NOT NULL,
+  species_code VARCHAR(30) NOT NULL,
+  code VARCHAR(40) NOT NULL,
+  label_ar VARCHAR(100) NOT NULL,
+  kind VARCHAR(10) NOT NULL DEFAULT 'text' CHECK (kind IN ('text','number','select')),
+  unit VARCHAR(20),
+  options VARCHAR(255),
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (created_at IS NULL OR COALESCE(datetime(created_at) = created_at, 0)),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (updated_at IS NULL OR COALESCE(datetime(updated_at) = updated_at, 0)),
+  CONSTRAINT uq_species_exam_fields_tenant UNIQUE (clinic_id, id),
+  CONSTRAINT uq_species_exam_fields_code UNIQUE (clinic_id, species_code, code)
+);
+CREATE INDEX ix_species_exam_fields_lookup ON species_exam_fields (clinic_id, species_code, sort_order);
+CREATE TABLE visit_attachments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  clinic_id INTEGER NOT NULL,
+  visit_id INTEGER NOT NULL,
+  kind VARCHAR(20) NOT NULL DEFAULT 'photo' CHECK (kind IN ('xray','photo','doc')),
+  filename VARCHAR(255) NOT NULL,
+  mime VARCHAR(100) NOT NULL,
+  byte_size INTEGER NOT NULL CHECK (byte_size > 0),
+  sha256 VARCHAR(64) NOT NULL,
+  storage_key VARCHAR(160) NOT NULL,
+  note VARCHAR(255),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')) CHECK (created_at IS NULL OR COALESCE(datetime(created_at) = created_at, 0)),
+  created_by INTEGER,
+  CONSTRAINT uq_visit_attachments_tenant UNIQUE (clinic_id, id),
+  CONSTRAINT uq_visit_attachments_storage_key UNIQUE (storage_key),
+  CONSTRAINT fk_visit_attachments_visit_id FOREIGN KEY (clinic_id, visit_id) REFERENCES visits (clinic_id, id) ON DELETE RESTRICT,
+  CONSTRAINT fk_visit_attachments_created_by FOREIGN KEY (clinic_id, created_by) REFERENCES users (clinic_id, id) ON DELETE RESTRICT
+);
+CREATE INDEX ix_visit_attachments_clinic_id_visit_id ON visit_attachments (clinic_id, visit_id);
+CREATE INDEX ix_visit_attachments_clinic_id_created_by ON visit_attachments (clinic_id, created_by);
 SQL;
 
 const SQL_MYSQL = <<<'SQL'
@@ -690,6 +759,7 @@ CREATE TABLE users (
   locked_until DATETIME,
   password_changed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   must_change_password TINYINT NOT NULL DEFAULT 0 CHECK (must_change_password IN (0,1)),
+  theme VARCHAR(10) NOT NULL DEFAULT 'light' CHECK (theme IN ('light','dark','system')),
   totp_secret_enc TEXT,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -984,6 +1054,20 @@ CREATE TABLE visits (
   diagnosis_enc TEXT,
   treatment_enc TEXT,
   notes_enc TEXT,
+  temp_c DECIMAL(4,1),
+  heart_rate INT,
+  resp_rate INT,
+  mucous VARCHAR(20),
+  crt VARCHAR(10),
+  hydration VARCHAR(20),
+  bcs TINYINT,
+  pain TINYINT,
+  extras_enc TEXT,
+  follow_up_appointment_id BIGINT,
+  exam_enc TEXT,
+  follow_up_on DATE,
+  appointment_id BIGINT,
+  key_version INTEGER NOT NULL DEFAULT 1,
   status VARCHAR(10) NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
   closed_at DATETIME,
   legacy_code VARCHAR(17),
@@ -998,6 +1082,8 @@ CREATE TABLE visits (
 CREATE INDEX ix_visits_clinic_id_patient_id_visit_at ON visits (clinic_id, patient_id, visit_at);
 CREATE INDEX ix_visits_clinic_id_visit_at ON visits (clinic_id, visit_at);
 CREATE INDEX ix_visits_clinic_id_vet_user_id ON visits (clinic_id, vet_user_id);
+CREATE INDEX ix_visits_clinic_id_appointment_id ON visits (clinic_id, appointment_id);
+CREATE INDEX ix_visits_clinic_id_follow_up_appointment_id ON visits (clinic_id, follow_up_appointment_id);
 CREATE INDEX ix_visits_clinic_id_created_by ON visits (clinic_id, created_by);
 CREATE TABLE visit_systems (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -1102,6 +1188,9 @@ CREATE TABLE visit_medications (
   frequency VARCHAR(100),
   duration VARCHAR(100),
   instructions TEXT,
+  route VARCHAR(20),
+  injected_in_clinic TINYINT NOT NULL DEFAULT 0,
+  sort_order INT NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_by BIGINT,
@@ -1285,6 +1374,59 @@ CREATE TABLE schema_migrations (
   applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT uq_schema_migrations_version UNIQUE (version)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE notification_reads (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  clinic_id BIGINT NOT NULL,
+  user_id BIGINT NOT NULL,
+  notif_key VARCHAR(120) NOT NULL,
+  read_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT uq_notification_reads UNIQUE (clinic_id, user_id, notif_key),
+  CONSTRAINT fk_notification_reads_user FOREIGN KEY (clinic_id, user_id) REFERENCES users (clinic_id, id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_notification_reads_user ON notification_reads (clinic_id, user_id);
+-- الفحص مربوط بالموعد: القيد هنا لأن جدول appointments بيتعمل بعد visits في الملف ده.
+ALTER TABLE visits ADD CONSTRAINT fk_visits_appointment_id FOREIGN KEY (clinic_id, appointment_id) REFERENCES appointments (clinic_id, id) ON DELETE RESTRICT;
+
+-- 0008: الفحص الكامل — العلامات الحيوية، حقول زيادة حسب النوع، حقن العيادة، والمرفقات.
+CREATE TABLE species_exam_fields (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  clinic_id BIGINT NOT NULL,
+  species_code VARCHAR(30) NOT NULL,
+  code VARCHAR(40) NOT NULL,
+  label_ar VARCHAR(100) NOT NULL,
+  kind VARCHAR(10) NOT NULL DEFAULT 'text',
+  unit VARCHAR(20),
+  options VARCHAR(255),
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT uq_species_exam_fields_tenant UNIQUE (clinic_id, id),
+  CONSTRAINT uq_species_exam_fields_code UNIQUE (clinic_id, species_code, code),
+  CONSTRAINT ck_species_exam_fields_kind CHECK (kind IN ('text','number','select'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_species_exam_fields_lookup ON species_exam_fields (clinic_id, species_code, sort_order);
+CREATE TABLE visit_attachments (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  clinic_id BIGINT NOT NULL,
+  visit_id BIGINT NOT NULL,
+  kind VARCHAR(20) NOT NULL DEFAULT 'photo',
+  filename VARCHAR(255) NOT NULL,
+  mime VARCHAR(100) NOT NULL,
+  byte_size BIGINT NOT NULL,
+  sha256 VARCHAR(64) NOT NULL,
+  storage_key VARCHAR(160) NOT NULL,
+  note VARCHAR(255),
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by BIGINT,
+  CONSTRAINT uq_visit_attachments_tenant UNIQUE (clinic_id, id),
+  CONSTRAINT uq_visit_attachments_storage_key UNIQUE (storage_key),
+  CONSTRAINT ck_visit_attachments_kind CHECK (kind IN ('xray','photo','doc')),
+  CONSTRAINT ck_visit_attachments_size CHECK (byte_size > 0),
+  CONSTRAINT fk_visit_attachments_visit_id FOREIGN KEY (clinic_id, visit_id) REFERENCES visits (clinic_id, id) ON DELETE RESTRICT,
+  CONSTRAINT fk_visit_attachments_created_by FOREIGN KEY (clinic_id, created_by) REFERENCES users (clinic_id, id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_visit_attachments_clinic_id_visit_id ON visit_attachments (clinic_id, visit_id);
+CREATE INDEX ix_visit_attachments_clinic_id_created_by ON visit_attachments (clinic_id, created_by);
 SQL;
 
 const SQL_PGSQL = <<<'SQL'
@@ -1321,6 +1463,7 @@ CREATE TABLE users (
   locked_until TIMESTAMP,
   password_changed_at TIMESTAMP NOT NULL DEFAULT (NOW() AT TIME ZONE 'UTC'),
   must_change_password SMALLINT NOT NULL DEFAULT 0 CHECK (must_change_password IN (0,1)),
+  theme VARCHAR(10) NOT NULL DEFAULT 'light' CHECK (theme IN ('light','dark','system')),
   totp_secret_enc TEXT,
   created_at TIMESTAMP NOT NULL DEFAULT (NOW() AT TIME ZONE 'UTC'),
   updated_at TIMESTAMP NOT NULL DEFAULT (NOW() AT TIME ZONE 'UTC'),
@@ -1615,6 +1758,20 @@ CREATE TABLE visits (
   diagnosis_enc TEXT,
   treatment_enc TEXT,
   notes_enc TEXT,
+  temp_c NUMERIC(4,1),
+  heart_rate INTEGER,
+  resp_rate INTEGER,
+  mucous VARCHAR(20),
+  crt VARCHAR(10),
+  hydration VARCHAR(20),
+  bcs SMALLINT,
+  pain SMALLINT,
+  extras_enc TEXT,
+  follow_up_appointment_id BIGINT,
+  exam_enc TEXT,
+  follow_up_on DATE,
+  appointment_id BIGINT,
+  key_version INTEGER NOT NULL DEFAULT 1,
   status VARCHAR(10) NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
   closed_at TIMESTAMP,
   legacy_code VARCHAR(17),
@@ -1629,6 +1786,8 @@ CREATE TABLE visits (
 CREATE INDEX ix_visits_clinic_id_patient_id_visit_at ON visits (clinic_id, patient_id, visit_at);
 CREATE INDEX ix_visits_clinic_id_visit_at ON visits (clinic_id, visit_at);
 CREATE INDEX ix_visits_clinic_id_vet_user_id ON visits (clinic_id, vet_user_id);
+CREATE INDEX ix_visits_clinic_id_appointment_id ON visits (clinic_id, appointment_id);
+CREATE INDEX ix_visits_clinic_id_follow_up_appointment_id ON visits (clinic_id, follow_up_appointment_id);
 CREATE INDEX ix_visits_clinic_id_created_by ON visits (clinic_id, created_by);
 CREATE TABLE visit_systems (
   id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
@@ -1733,6 +1892,9 @@ CREATE TABLE visit_medications (
   frequency VARCHAR(100),
   duration VARCHAR(100),
   instructions TEXT,
+  route VARCHAR(20),
+  injected_in_clinic SMALLINT NOT NULL DEFAULT 0,
+  sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMP NOT NULL DEFAULT (NOW() AT TIME ZONE 'UTC'),
   updated_at TIMESTAMP NOT NULL DEFAULT (NOW() AT TIME ZONE 'UTC'),
   created_by BIGINT,
@@ -1916,6 +2078,59 @@ CREATE TABLE schema_migrations (
   applied_at TIMESTAMP NOT NULL DEFAULT (NOW() AT TIME ZONE 'UTC'),
   CONSTRAINT uq_schema_migrations_version UNIQUE (version)
 );
+CREATE TABLE notification_reads (
+  id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  clinic_id BIGINT NOT NULL,
+  user_id BIGINT NOT NULL,
+  notif_key VARCHAR(120) NOT NULL,
+  read_at TIMESTAMP NOT NULL DEFAULT (NOW() AT TIME ZONE 'UTC'),
+  CONSTRAINT uq_notification_reads UNIQUE (clinic_id, user_id, notif_key),
+  CONSTRAINT fk_notification_reads_user FOREIGN KEY (clinic_id, user_id) REFERENCES users (clinic_id, id) ON DELETE CASCADE
+);
+CREATE INDEX ix_notification_reads_user ON notification_reads (clinic_id, user_id);
+-- الفحص مربوط بالموعد: القيد هنا لأن جدول appointments بيتعمل بعد visits في الملف ده.
+ALTER TABLE visits ADD CONSTRAINT fk_visits_appointment_id FOREIGN KEY (clinic_id, appointment_id) REFERENCES appointments (clinic_id, id) ON DELETE RESTRICT;
+
+-- 0008: الفحص الكامل — العلامات الحيوية، حقول زيادة حسب النوع، حقن العيادة، والمرفقات.
+CREATE TABLE species_exam_fields (
+  id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  clinic_id BIGINT NOT NULL,
+  species_code VARCHAR(30) NOT NULL,
+  code VARCHAR(40) NOT NULL,
+  label_ar VARCHAR(100) NOT NULL,
+  kind VARCHAR(10) NOT NULL DEFAULT 'text',
+  unit VARCHAR(20),
+  options VARCHAR(255),
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMP NOT NULL DEFAULT (NOW() AT TIME ZONE 'UTC'),
+  updated_at TIMESTAMP NOT NULL DEFAULT (NOW() AT TIME ZONE 'UTC'),
+  CONSTRAINT uq_species_exam_fields_tenant UNIQUE (clinic_id, id),
+  CONSTRAINT uq_species_exam_fields_code UNIQUE (clinic_id, species_code, code),
+  CONSTRAINT ck_species_exam_fields_kind CHECK (kind IN ('text','number','select'))
+);
+CREATE INDEX ix_species_exam_fields_lookup ON species_exam_fields (clinic_id, species_code, sort_order);
+CREATE TABLE visit_attachments (
+  id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  clinic_id BIGINT NOT NULL,
+  visit_id BIGINT NOT NULL,
+  kind VARCHAR(20) NOT NULL DEFAULT 'photo',
+  filename VARCHAR(255) NOT NULL,
+  mime VARCHAR(100) NOT NULL,
+  byte_size BIGINT NOT NULL,
+  sha256 VARCHAR(64) NOT NULL,
+  storage_key VARCHAR(160) NOT NULL,
+  note VARCHAR(255),
+  created_at TIMESTAMP NOT NULL DEFAULT (NOW() AT TIME ZONE 'UTC'),
+  created_by BIGINT,
+  CONSTRAINT uq_visit_attachments_tenant UNIQUE (clinic_id, id),
+  CONSTRAINT uq_visit_attachments_storage_key UNIQUE (storage_key),
+  CONSTRAINT ck_visit_attachments_kind CHECK (kind IN ('xray','photo','doc')),
+  CONSTRAINT ck_visit_attachments_size CHECK (byte_size > 0),
+  CONSTRAINT fk_visit_attachments_visit_id FOREIGN KEY (clinic_id, visit_id) REFERENCES visits (clinic_id, id) ON DELETE RESTRICT,
+  CONSTRAINT fk_visit_attachments_created_by FOREIGN KEY (clinic_id, created_by) REFERENCES users (clinic_id, id) ON DELETE RESTRICT
+);
+CREATE INDEX ix_visit_attachments_clinic_id_visit_id ON visit_attachments (clinic_id, visit_id);
+CREATE INDEX ix_visit_attachments_clinic_id_created_by ON visit_attachments (clinic_id, created_by);
 SQL;
 
 const SQL_SEED = <<<'SQL'
@@ -2002,6 +2217,26 @@ INSERT INTO body_systems (clinic_id, code, name_ar, name_en, sort_order) VALUES 
 INSERT INTO body_systems (clinic_id, code, name_ar, name_en, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'teeth', 'الأسنان', 'Teeth', 60);
 INSERT INTO body_systems (clinic_id, code, name_ar, name_en, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'eye', 'العين', 'Eye', 70);
 INSERT INTO body_systems (clinic_id, code, name_ar, name_en, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'ear', 'الأذن', 'Ear', 80);
+INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'bird', 'feathers', 'حالة الريش', 'select', NULL, 'طبيعي,تالف,منتوف', 10);
+INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'bird', 'resp_sound', 'أصوات التنفس', 'select', NULL, 'طبيعية,صفير,خرخرة', 20);
+INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'bird', 'crop', 'الحوصلة', 'text', NULL, NULL, 30);
+INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'bird', 'egg_note', 'إنتاج البيض', 'text', NULL, NULL, 40);
+INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'rabbit', 'dental', 'حالة الأسنان', 'select', NULL, 'طبيعية,زائدة,تسوس', 10);
+INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'rabbit', 'droppings', 'الفضلات', 'select', NULL, 'طبيعية,قليلة,إسهال', 20);
+INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'dog', 'dental', 'حالة الأسنان', 'select', NULL, 'سليمة,جير,تسوس,التهاب لثة', 10);
+INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'cat', 'dental', 'حالة الأسنان', 'select', NULL, 'سليمة,جير,تسوس,التهاب لثة', 10);
+INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'horse', 'hoof', 'الحوافر', 'select', NULL, 'سليمة,تشقق,التهاب', 10);
+INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'horse', 'gait', 'المشية', 'select', NULL, 'طبيعية,عرج', 20);
+INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'donkey', 'hoof', 'الحوافر', 'select', NULL, 'سليمة,تشقق,التهاب', 10);
+INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'donkey', 'gait', 'المشية', 'select', NULL, 'طبيعية,عرج', 20);
+INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'camel', 'hoof', 'الحوافر', 'select', NULL, 'سليمة,تشقق,التهاب', 10);
+INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'camel', 'gait', 'المشية', 'select', NULL, 'طبيعية,عرج', 20);
+INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'cattle', 'rumen', 'حركة الكرش', 'select', NULL, 'طبيعية,ضعيفة,متوقفة', 10);
+INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'cattle', 'hoof', 'الحوافر', 'select', NULL, 'سليمة,تشقق,التهاب', 20);
+INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'sheep', 'rumen', 'حركة الكرش', 'select', NULL, 'طبيعية,ضعيفة,متوقفة', 10);
+INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'sheep', 'hoof', 'الحوافر', 'select', NULL, 'سليمة,تشقق,التهاب', 20);
+INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'goat', 'rumen', 'حركة الكرش', 'select', NULL, 'طبيعية,ضعيفة,متوقفة', 10);
+INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'goat', 'hoof', 'الحوافر', 'select', NULL, 'سليمة,تشقق,التهاب', 20);
 INSERT INTO product_categories (clinic_id, code, name_ar, name_en, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'medication', 'أدوية', 'Medication', 10);
 INSERT INTO product_categories (clinic_id, code, name_ar, name_en, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'vaccine', 'تطعيمات', 'Vaccine', 20);
 INSERT INTO product_categories (clinic_id, code, name_ar, name_en, sort_order) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), 'food', 'أغذية', 'Food', 30);
@@ -2016,9 +2251,11 @@ INSERT INTO permissions (code, description_en, description_ar) VALUES ('visit.re
 INSERT INTO permissions (code, description_en, description_ar) VALUES ('visit.read_clinical', 'View clinical notes', 'عرض الملاحظات الطبية');
 INSERT INTO permissions (code, description_en, description_ar) VALUES ('visit.write', 'Create/edit open visits', 'إنشاء وتعديل الفحوصات المفتوحة');
 INSERT INTO permissions (code, description_en, description_ar) VALUES ('visit.close', 'Close a visit and add addenda', 'إغلاق الفحص وإضافة تعديلات لاحقة');
+INSERT INTO permissions (code, description_en, description_ar) VALUES ('visit.read_all', 'View every doctor''s clinical notes', 'عرض الفحوصات لكل الأطباء');
 INSERT INTO permissions (code, description_en, description_ar) VALUES ('vaccination.write', 'Record vaccinations', 'تسجيل التطعيمات');
 INSERT INTO permissions (code, description_en, description_ar) VALUES ('appointment.read', 'View appointments', 'عرض المواعيد');
 INSERT INTO permissions (code, description_en, description_ar) VALUES ('appointment.write', 'Create/edit appointments', 'إدارة المواعيد');
+INSERT INTO permissions (code, description_en, description_ar) VALUES ('appointment.read_all', 'View every doctor''s appointments', 'عرض مواعيد كل الأطباء');
 INSERT INTO permissions (code, description_en, description_ar) VALUES ('invoice.read', 'View invoices', 'عرض الفواتير');
 INSERT INTO permissions (code, description_en, description_ar) VALUES ('invoice.create', 'Create and issue invoices', 'إنشاء وإصدار الفواتير');
 INSERT INTO permissions (code, description_en, description_ar) VALUES ('invoice.void', 'Void an issued invoice', 'إلغاء فاتورة صادرة');
@@ -2044,9 +2281,12 @@ INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT
 INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'admin'), (SELECT id FROM permissions WHERE code = 'visit.read_clinical'));
 INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'admin'), (SELECT id FROM permissions WHERE code = 'visit.write'));
 INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'admin'), (SELECT id FROM permissions WHERE code = 'visit.close'));
+INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'admin'), (SELECT id FROM permissions WHERE code = 'visit.read_all'));
+
 INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'admin'), (SELECT id FROM permissions WHERE code = 'vaccination.write'));
 INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'admin'), (SELECT id FROM permissions WHERE code = 'appointment.read'));
 INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'admin'), (SELECT id FROM permissions WHERE code = 'appointment.write'));
+INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'admin'), (SELECT id FROM permissions WHERE code = 'appointment.read_all'));
 INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'admin'), (SELECT id FROM permissions WHERE code = 'invoice.read'));
 INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'admin'), (SELECT id FROM permissions WHERE code = 'invoice.create'));
 INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'admin'), (SELECT id FROM permissions WHERE code = 'invoice.void'));
@@ -2066,9 +2306,11 @@ INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT
 INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'manager'), (SELECT id FROM permissions WHERE code = 'visit.read_clinical'));
 INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'manager'), (SELECT id FROM permissions WHERE code = 'visit.write'));
 INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'manager'), (SELECT id FROM permissions WHERE code = 'visit.close'));
+
 INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'manager'), (SELECT id FROM permissions WHERE code = 'vaccination.write'));
 INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'manager'), (SELECT id FROM permissions WHERE code = 'appointment.read'));
 INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'manager'), (SELECT id FROM permissions WHERE code = 'appointment.write'));
+INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'manager'), (SELECT id FROM permissions WHERE code = 'appointment.read_all'));
 INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'manager'), (SELECT id FROM permissions WHERE code = 'invoice.read'));
 INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'manager'), (SELECT id FROM permissions WHERE code = 'invoice.create'));
 INSERT INTO role_permissions (clinic_id, role_id, permission_id) VALUES ((SELECT id FROM clinics WHERE slug = 'main'), (SELECT id FROM roles WHERE clinic_id = (SELECT id FROM clinics WHERE slug = 'main') AND code = 'manager'), (SELECT id FROM permissions WHERE code = 'invoice.void'));

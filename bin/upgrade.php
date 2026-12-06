@@ -541,6 +541,136 @@ foreach (['admin', 'manager'] as $roleCode) {
     }
 }
 
+// 0008: الفحص الكامل — العلامات الحيوية، حقول زيادة حسب النوع، حقول الوصفة، والمرفقات.
+foreach (['temp_c' => 'NUMERIC(4,1)', 'heart_rate' => 'INTEGER', 'resp_rate' => 'INTEGER',
+          'mucous' => 'VARCHAR(20)', 'crt' => 'VARCHAR(10)', 'hydration' => 'VARCHAR(20)',
+          'bcs' => 'SMALLINT', 'pain' => 'SMALLINT', 'extras_enc' => 'TEXT',
+          'follow_up_appointment_id' => 'INTEGER'] as $col => $type) {
+    if ($columnIn('visits', $col)) {
+        echo "visits.$col: already there\n";
+    } else {
+        $runDdl('ALTER TABLE visits ADD COLUMN ' . $col . ' ' . $type);
+        echo "visits.$col: added\n";
+        $changed++;
+    }
+}
+foreach (['route' => 'VARCHAR(20)', 'injected_in_clinic' => 'INTEGER NOT NULL DEFAULT 0',
+          'sort_order' => 'INTEGER NOT NULL DEFAULT 0'] as $col => $type) {
+    if ($columnIn('visit_medications', $col)) {
+        echo "visit_medications.$col: already there\n";
+    } else {
+        $runDdl('ALTER TABLE visit_medications ADD COLUMN ' . $col . ' ' . $type);
+        echo "visit_medications.$col: added\n";
+        $changed++;
+    }
+}
+
+// الجداول الجديدة بتتقرا من ملف الإنشاء نفسه، فالتعريف واحد ومش بيتكرر هنا.
+$migrationFile = rtrim(dirname(__DIR__), '/') . '/migrations/0001_initial.' . $driver . '.sql';
+$schemaFor = static function (string $table) use ($migrationFile): array {
+    $sql = (string)@file_get_contents($migrationFile);
+    if ($sql === '') {
+        return [];
+    }
+    $out = [];
+    foreach (preg_split('/;\s*\n/', $sql) ?: [] as $stmt) {
+        $lines = [];
+        foreach (explode("\n", trim($stmt)) as $line) {
+            if (str_starts_with(ltrim($line), '--')) {
+                continue;
+            }
+            $lines[] = $line;
+        }
+        $stmt = trim(implode("\n", $lines));
+        if ($stmt === '') {
+            continue;
+        }
+        if (preg_match('/^(CREATE TABLE|CREATE (UNIQUE )?INDEX) ' . preg_quote($table, '/') . '\b/', $stmt) === 1) {
+            $out[] = $stmt;
+        }
+    }
+    return $out;
+};
+foreach (['species_exam_fields' => 'SELECT, INSERT, UPDATE, DELETE',
+          'visit_attachments' => 'SELECT, INSERT, DELETE'] as $table => $privs) {
+    if ($tableIs($table)) {
+        echo "$table: already there\n";
+        continue;
+    }
+    $stmts = $schemaFor($table);
+    if ($stmts === []) {
+        fwrite(STDERR, "مش لاقي تعريف الجدول $table في migrations/0001_initial.$driver.sql\n");
+        exit(1);
+    }
+    foreach ($stmts as $sql) {
+        $runDdl($sql);
+    }
+    echo "$table: created\n";
+    $changed++;
+    $grantApp($table, $privs);
+}
+
+// حقول الفحص الزيادة حسب النوع: بتتحط لكل عيادة لسه مفيهاش ولا واحد.
+$fieldCount = (int)$pdo->query('SELECT COUNT(*) FROM species_exam_fields')->fetchColumn();
+if ($fieldCount > 0) {
+    echo "species_exam_fields: already seeded\n";
+} else {
+    $fields = [
+        ['bird', 'feathers', 'حالة الريش', 'select', null, 'طبيعي,تالف,منتوف', 10],
+        ['bird', 'resp_sound', 'أصوات التنفس', 'select', null, 'طبيعية,صفير,خرخرة', 20],
+        ['bird', 'crop', 'الحوصلة', 'text', null, null, 30],
+        ['bird', 'egg_note', 'إنتاج البيض', 'text', null, null, 40],
+        ['rabbit', 'dental', 'حالة الأسنان', 'select', null, 'طبيعية,زائدة,تسوس', 10],
+        ['rabbit', 'droppings', 'الفضلات', 'select', null, 'طبيعية,قليلة,إسهال', 20],
+        ['dog', 'dental', 'حالة الأسنان', 'select', null, 'سليمة,جير,تسوس,التهاب لثة', 10],
+        ['cat', 'dental', 'حالة الأسنان', 'select', null, 'سليمة,جير,تسوس,التهاب لثة', 10],
+        ['horse', 'hoof', 'الحوافر', 'select', null, 'سليمة,تشقق,التهاب', 10],
+        ['horse', 'gait', 'المشية', 'select', null, 'طبيعية,عرج', 20],
+        ['donkey', 'hoof', 'الحوافر', 'select', null, 'سليمة,تشقق,التهاب', 10],
+        ['donkey', 'gait', 'المشية', 'select', null, 'طبيعية,عرج', 20],
+        ['camel', 'hoof', 'الحوافر', 'select', null, 'سليمة,تشقق,التهاب', 10],
+        ['camel', 'gait', 'المشية', 'select', null, 'طبيعية,عرج', 20],
+        ['cattle', 'rumen', 'حركة الكرش', 'select', null, 'طبيعية,ضعيفة,متوقفة', 10],
+        ['cattle', 'hoof', 'الحوافر', 'select', null, 'سليمة,تشقق,التهاب', 20],
+        ['sheep', 'rumen', 'حركة الكرش', 'select', null, 'طبيعية,ضعيفة,متوقفة', 10],
+        ['sheep', 'hoof', 'الحوافر', 'select', null, 'سليمة,تشقق,التهاب', 20],
+        ['goat', 'rumen', 'حركة الكرش', 'select', null, 'طبيعية,ضعيفة,متوقفة', 10],
+        ['goat', 'hoof', 'الحوافر', 'select', null, 'سليمة,تشقق,التهاب', 20],
+    ];
+    $ins = $pdo->prepare('INSERT INTO species_exam_fields (clinic_id, species_code, code, label_ar, kind, unit, options, sort_order)'
+        . ' VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    foreach ($pdo->query('SELECT id FROM clinics')->fetchAll(PDO::FETCH_COLUMN) as $cidRow) {
+        foreach ($fields as $f) {
+            $ins->execute([(int)$cidRow, $f[0], $f[1], $f[2], $f[3], $f[4], $f[5], $f[6]]);
+        }
+    }
+    echo 'species_exam_fields: seeded (' . count($fields) . " fields per clinic)\n";
+    $changed++;
+}
+
+// visit.read_all: الأدمن بس هو اللي بيشوف فحوصات كل الأطباء. أي دور تاني بيشيلها.
+$visitAll = $pdo->query("SELECT id FROM permissions WHERE code = 'visit.read_all'")->fetchColumn();
+if ($visitAll === false || $visitAll === null) {
+    $pdo->exec("INSERT INTO permissions (code, description_en, description_ar) VALUES ('visit.read_all', 'View every doctor''s examinations', 'عرض فحوصات كل الأطباء')");
+    $visitAll = (int)$pdo->lastInsertId();
+    echo "permission visit.read_all: added\n";
+    $changed++;
+}
+$st = $pdo->prepare('SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.clinic_id = rp.clinic_id AND r.id = rp.role_id WHERE r.code = ? AND rp.permission_id = ?');
+$st->execute(['admin', (int)$visitAll]);
+if ((int)$st->fetchColumn() === 0) {
+    $pdo->prepare('INSERT INTO role_permissions (clinic_id, role_id, permission_id) SELECT r.clinic_id, r.id, ? FROM roles r WHERE r.code = ?')
+        ->execute([(int)$visitAll, 'admin']);
+    echo "role admin: visit.read_all granted\n";
+    $changed++;
+}
+$revoke = $pdo->prepare('DELETE FROM role_permissions WHERE permission_id = ? AND role_id IN (SELECT id FROM roles WHERE code <> ?)');
+$revoke->execute([(int)$visitAll, 'admin']);
+if ($revoke->rowCount() > 0) {
+    echo 'visit.read_all: removed from ' . $revoke->rowCount() . " role(s) that are not the administrator\n";
+    $changed++;
+}
+
 $keyFile = rtrim(dirname(__DIR__), '/') . '/storage/keys/clinical.key';
 if (is_file($keyFile)) {
     echo "clinical key: already there\n";

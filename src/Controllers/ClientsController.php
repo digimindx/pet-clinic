@@ -221,14 +221,14 @@ final class ClientsController
         $cid = $this->cid();
         $client = $this->findClient($req);
         $animals = $this->patients->forOwner($cid, (int)$client['id']);
-        $visits = $this->visits->recentByPatient($cid, array_column($animals, 'id'), self::VISITS_PER_ANIMAL);
+        $visits = $this->visits->recentByPatient($cid, array_column($animals, 'id'), self::VISITS_PER_ANIMAL, visit_scope());
 
         return Response::html($this->view->render('clients/show', $this->vars() + [
             'title' => (string)$client['full_name'],
             'client' => $client,
             'animals' => $animals,
             'visits' => $visits,
-            'visitTotal' => $this->visits->countForOwner($cid, (int)$client['id']),
+            'visitTotal' => $this->visits->countForOwner($cid, (int)$client['id'], visit_scope()),
             'visitsPerAnimal' => self::VISITS_PER_ANIMAL,
             'canWrite' => can('owner.write'),
             'canWriteAnimal' => can('patient.write'),

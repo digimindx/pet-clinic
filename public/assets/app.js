@@ -495,4 +495,22 @@ document.documentElement.className += ' js';
       });
     }, 900);
   });
+
+  // تاريخ المتابعة: بنعرض التاريخ بالعربي تحت الحقل عشان الطبيب يتأكد قبل الإنهاء.
+  var fu = document.querySelector('#follow_up_on');
+  var fuOut = document.querySelector('[data-followup-ar]');
+  if (fu && fuOut) {
+    var showFollowUp = function () {
+      if (!fu.value) { fuOut.hidden = true; fuOut.textContent = ''; return; }
+      var d = new Date(fu.value + 'T00:00:00');
+      if (isNaN(d.getTime())) { fuOut.hidden = true; return; }
+      try {
+        fuOut.textContent = 'يعني: ' + new Intl.DateTimeFormat('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }).format(d);
+      } catch (e) { fuOut.textContent = fu.value; }
+      fuOut.hidden = false;
+    };
+    fu.addEventListener('change', showFollowUp);
+    fu.addEventListener('input', showFollowUp);
+    showFollowUp();
+  }
 })();

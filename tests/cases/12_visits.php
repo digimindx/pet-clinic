@@ -2,9 +2,17 @@
 declare(strict_types=1);
 
 /**
- * الفحوصات: بتتفتح من موعد، والنص الطبي بيتخزن مشفّر، والاستقبال يشوف الفحص من غير ما يقرا نصه،
- * والإغلاق مش حذف.
+ * الفحوصات: بتتفتح من موعد، وبتتمشي على خطوات (wizard) كل خطوة شاشة، والمسودة محفوظة من أول خطوة،
+ * والنص الطبي مشفّر، وكل طبيب بيشوف فحوصاته هو بس، والإغلاق مش حذف.
  */
+
+function vs_reset(): void
+{
+    foreach (['visit_attachments', 'visit_addenda', 'visit_medications', 'visit_systems',
+              'vaccination_followups', 'vaccinations', 'visits', 'appointments', 'patients', 'owners'] as $t) {
+        TestEnv::$db->run('DELETE FROM ' . $t);
+    }
+}
 
 function vs_appointment(int $owner, int $patient, string $time = '09:30'): int
 {
@@ -15,189 +23,239 @@ function vs_appointment(int $owner, int $patient, string $time = '09:30'): int
     ]);
 }
 
-function vs_form(array $extra = []): array
+/** GET /visits/new?appointment_id=N → معرّف الفحص من الـ Location (wizard/1). */
+function vs_start($client, int $appt): int
 {
-    return $extra + [
-        '_csrf' => '', 'weight_g' => '4200', 'follow_up_on' => ap_today(),
-        'complaint' => 'بياكل أقل من يومين', 'exam' => 'حرارة 39.2، الجلد سليم',
-        'diagnosis' => 'التهاب معوي بسيط', 'treatment' => 'محلول معالجة جفاف 50 مل + مضاد قيء',
-        'notes' => 'المتابعة بعد يومين',
-    ];
+    $res = $client->get('/visits/new?appointment_id=' . $appt);
+    if (!preg_match('~/visits/([0-9]+)/wizard/1$~', (string)($res->headers['Location'] ?? ''), $m)) {
+        throw new AssertionFailed('the appointment did not open a visit wizard: ' . (string)($res->headers['Location'] ?? ''));
+    }
+    return (int)$m[1];
 }
 
-test('visits: a booked appointment opens a visit with the client, the animal and the vet already in it', function () {
-    ap_reset();
+/** يحفظ خطوة: بياخد التوكن من صفحتها وبعدين يبعت الحقول. */
+function vs_step($client, int $id, int $step, array $fields = [])
+{
+    $t = $client->token('/visits/' . $id . '/wizard/' . $step);
+    return $client->post('/visits/' . $id . '/wizard/' . $step, $fields + ['_csrf' => $t]);
+}
+
+/** يمشي الفحص كله لحد الإغلاق، وبيرجع معرّفه. */
+function vs_complete($client, int $appt, array $over = []): int
+{
+    $id = vs_start($client, $appt);
+    vs_step($client, $id, 1, ['weight_g' => '4200', 'temp_c' => '39.2', 'heart_rate' => '120',
+        'resp_rate' => '28', 'mucous' => 'وردي', 'crt' => 'أقل من ثانيتين', 'hydration' => 'جفاف بسيط',
+        'bcs' => '5', 'pain' => '3']);
+    vs_step($client, $id, 2, ['complaint' => 'بياكل أقل من يومين', 'exam' => 'حرارة عالية، الجلد سليم', 'systems' => []]);
+    vs_step($client, $id, 3, ['diagnosis' => 'التهاب معوي بسيط', 'treatment' => 'محلول معالجة جفاف 50 مل',
+        'notes' => 'المتابعة بعد يومين']);
+    vs_step($client, $id, 4, ['meds' => [
+        ['name' => 'أموكسيسيلين', 'dose' => '0.5 مل', 'route' => 'PO', 'freq' => 'كل 12 ساعة', 'days' => '5', 'qty' => '10'],
+        ['name' => 'محلول جفاف', 'dose' => '50 مل', 'route' => 'SC', 'freq' => 'مرة واحدة', 'days' => '1', 'qty' => '1', 'injected' => '1'],
+    ]]);
+    vs_step($client, $id, 5, []);
+    vs_step($client, $id, 6, []);
+    vs_step($client, $id, 7, $over + ['follow_up_on' => '']);
+    return $id;
+}
+
+// ---------------------------------------------------------------------------------------------
+
+test('visits: «ابدأ الفحص» يفتح wizard على الخطوة الأولى، بمؤشر تقدم وباسم الحيوان', function () {
+    vs_reset();
     $o = cl_owner('سلمى فؤاد', '01005556677');
     $p = cl_patient($o, 'بسبوسة');
     $appt = vs_appointment($o, $p, '09:30');
 
     $admin = cl_login();
-    $page = $admin->get('/visits/new?appointment_id=' . $appt)->body;
-    has($page, 'بسبوسة', 'the animal is on the form');
-    has($page, 'سلمى فؤاد', 'the client is on the form');
-    has($page, '9:30 ص', 'the appointment time, in 12-hour form');
-    has($page, 'name="complaint"');
-    has($page, 'name="exam"');
-    has($page, 'name="diagnosis"');
-    has($page, 'name="treatment"');
-    has($page, 'name="follow_up_on"');
+    $res = $admin->get('/visits/new?appointment_id=' . $appt);
+    eq($res->status, 303, 'the appointment opens the wizard');
+    $id = vs_start($admin, $appt);
+    ok($id > 0, 'the draft visit exists from the first step');
 
-    // reception has visit.read only: it may see visits, not write one
+    $page = $admin->get('/visits/' . $id . '/wizard/1')->body;
+    has($page, 'بسبوسة', 'the animal is on the step');
+    has($page, 'خطوة <b>1</b> من 7', 'the progress says step 1 of 7');
+    has($page, 'aria-valuenow="1"', 'the progress bar reports the step');
+    has($page, 'العلامات الحيوية');
+    has($page, 'name="weight_g"');
+    has($page, 'name="temp_c"');
+    lacks($page, 'name="complaint"', 'step 1 holds one subject only: no complaint field here');
+    has($page, 'التالي');
+
+    // reception cannot open the examination at all
     $rec = us_login('recep1', 'Recep-pass-12345');
-    eq($rec->get('/visits/new?appointment_id=' . $appt)->status, 403, 'reception cannot open the visit form');
+    eq($rec->get('/visits/' . $id . '/wizard/1')->status, 403, 'reception is refused');
 });
 
-test('visits: the clinical text is sealed in the database and only visit.read_clinical reads it back', function () {
-    ap_reset();
+test('visits: خطوة من غير حقولها المطلوبة مش بتعدّي، والرسالة بتسمّي الحقل', function () {
+    vs_reset();
     $o = cl_owner('سلمى فؤاد', '01005556677');
     $p = cl_patient($o, 'بسبوسة');
     $appt = vs_appointment($o, $p);
 
     $admin = cl_login();
-    $t = $admin->token('/visits/new?appointment_id=' . $appt);
-    $post = vs_form(['_csrf' => $t, 'appointment_id' => (string)$appt, 'systems' => []]);
-    eq($admin->post('/visits', $post)->status, 303, 'the visit is saved');
+    $id = vs_start($admin, $appt);
 
-    $row = TestEnv::$db->all('SELECT * FROM visits ORDER BY id DESC LIMIT 1')[0];
-    ok(str_starts_with((string)$row['symptoms_enc'], 'v1:'), 'the complaint is sealed, not plain text');
-    ok(str_starts_with((string)$row['diagnosis_enc'], 'v1:'), 'the diagnosis is sealed too');
+    // step 1 has no required field: it moves on
+    eq(vs_step($admin, $id, 1, ['weight_g' => '4200'])->status, 303, 'step 1 moves on');
+
+    // step 2 without the complaint: stays on step 2 and names the field
+    $res = vs_step($admin, $id, 2, ['complaint' => '', 'exam' => 'حرارة عالية']);
+    eq($res->status, 303);
+    has((string)($res->headers['Location'] ?? ''), '/wizard/2', 'it did not move past step 2');
+    $page = $admin->get('/visits/' . $id . '/wizard/2')->body;
+    has($page, 'الشكوى مطلوبة', 'the error names the complaint field');
+
+    // with the complaint it moves on
+    eq((string)(vs_step($admin, $id, 2, ['complaint' => 'بياكل أقل', 'exam' => '']) ->headers['Location'] ?? ''),
+        '/visits/' . $id . '/wizard/3', 'step 2 saves and moves to step 3');
+
+    // step 3 needs the diagnosis
+    $res = vs_step($admin, $id, 3, ['diagnosis' => '']);
+    has((string)($res->headers['Location'] ?? ''), '/wizard/3', 'no diagnosis: stays');
+    has($admin->get('/visits/' . $id . '/wizard/3')->body, 'التشخيص مطلوب', 'the error names the diagnosis');
+
+    // a prescription row with a name but no dose is refused, and the error names the drug
+    $res = vs_step($admin, $id, 4, ['meds' => [['name' => 'أموكسيسيلين', 'dose' => '']]]);
+    has((string)($res->headers['Location'] ?? ''), '/wizard/4', 'no dose: stays on the prescription step');
+    has($admin->get('/visits/' . $id . '/wizard/4')->body, 'جرعة الدواء «أموكسيسيلين» مطلوبة', 'the error names the drug');
+});
+
+test('visits: المسودة بتتحفظ بين الخطوات، والحفظ التلقائي بيحفظ من غير انتقال', function () {
+    vs_reset();
+    $o = cl_owner('سلمى فؤاد', '01005556677');
+    $p = cl_patient($o, 'بسبوسة');
+    $appt = vs_appointment($o, $p);
+
+    $admin = cl_login();
+    $id = vs_start($admin, $appt);
+    vs_step($admin, $id, 1, ['weight_g' => '4200', 'temp_c' => '39.2']);
+
+    // refresh of step 1 shows what was saved, not an empty form
+    $page = $admin->get('/visits/' . $id . '/wizard/1')->body;
+    has($page, 'value="4200"', 'the weight came back after the step was saved');
+    has($page, 'value="39.2"', 'and the temperature');
+
+    // autosave: same step, no move
+    $t = $admin->token('/visits/' . $id . '/wizard/2');
+    $res = $admin->post('/visits/' . $id . '/wizard/2/autosave', [
+        '_csrf' => $t, 'complaint' => 'بياكل أقل من يومين', 'exam' => 'حرارة عالية',
+    ]);
+    eq($res->status, 200, 'autosave answers with json, not a redirect');
+    ok(str_contains($res->body, '"saved":true'), 'and says it saved');
+    $row = TestEnv::$db->all('SELECT symptoms_enc, status FROM visits WHERE id = ?', [$id])[0];
+    ok(str_starts_with((string)$row['symptoms_enc'], 'v1:'), 'the complaint is sealed in the database');
+    eq((string)$row['status'], 'open', 'the visit is still open after autosave');
+    has($admin->get('/visits/' . $id . '/wizard/2')->body, 'بياكل أقل من يومين', 'the autosaved text is back on the step');
+});
+
+test('visits: النص الطبي مشفّر، وكل طبيب بياخد فحوصاته هو بس', function () {
+    us_reset();
+    vs_reset();
+    $vet2 = (int)TestEnv::$db->value("SELECT id FROM users WHERE clinic_id = ? AND username = 'vet2'", [cl_cid()]);
+    if ($vet2 === 0) {
+        TestEnv::user('vet2', 'veterinarian', 'د. سامي', 'Vet-pass-12345');
+    }
+    $o = cl_owner('سلمى فؤاد', '01005556677');
+    $p = cl_patient($o, 'بسبوسة');
+    $appt = vs_appointment($o, $p);
+
+    $admin = cl_login();
+    $id = vs_complete($admin, $appt);
+
+    $row = TestEnv::$db->all('SELECT * FROM visits WHERE id = ?', [$id])[0];
+    ok(str_starts_with((string)$row['diagnosis_enc'], 'v1:'), 'the diagnosis is sealed');
     ok(!str_contains((string)$row['diagnosis_enc'], 'التهاب'), 'the plain diagnosis is nowhere in the column');
-    ok(!str_contains((string)$row['treatment_enc'], 'محلول'), 'nor the treatment');
-    eq((int)$row['appointment_id'], $appt, 'the visit is linked to its appointment');
-    eq((string)$row['follow_up_on'], ap_today(), 'the follow-up date is stored');
     eq((int)$row['weight_g'], 4200, 'the weight is stored');
+    eq((string)$row['temp_c'], '39.2', 'the temperature is stored');
+    eq((string)$row['status'], 'closed', 'the last step closes the visit');
 
-    // the vet reads it back on the page
-    $show = $admin->get('/visits/' . (int)$row['id'])->body;
-    has($show, 'التهاب معوي بسيط', 'the diagnosis is on the page for a clinical reader');
-    has($show, 'محلول معالجة جفاف', 'and the treatment');
-    has($show, 'بسبوسة');
+    has($admin->get('/visits/' . $id)->body, 'التهاب معوي بسيط', 'admin reads the clinical text');
 
-    // reception: the visit exists, its text does not
+    // another doctor: the examination is not his, so the page does not exist for him
+    $other = us_login('vet2', 'Vet-pass-12345');
+    eq($other->get('/visits/' . $id)->status, 404, 'another doctor cannot open it');
+    eq($other->get('/visits/' . $id . '/wizard/1')->status, 404, 'nor its wizard');
+    eq($other->get('/visits/' . $id . '/prescription')->status, 404, 'nor the prescription');
+
+    // reception sees the visit exists and its basic data, and nothing clinical
     $rec = us_login('recep1', 'Recep-pass-12345');
-    $seen = $rec->get('/visits/' . (int)$row['id']);
+    $seen = $rec->get('/visits/' . $id);
     eq($seen->status, 200, 'reception may open the visit page');
     has($seen->body, 'بسبوسة');
     lacks($seen->body, 'التهاب معوي', 'but not the diagnosis');
-    lacks($seen->body, 'محلول معالجة جفاف', 'and not the treatment');
-    has($seen->body, 'visit.read_clinical', 'the page says what is needed to read it');
-
-    // readonly has visit.read too, and no clinical text either
-    $ro = us_login('ro1', 'Readonly-pass-123');
-    lacks($ro->get('/visits/' . (int)$row['id'])->body, 'التهاب معوي');
+    lacks($seen->body, 'أموكسيسيلين', 'and not the prescription');
 });
 
-test('visits: a visit is closed, not deleted, and a closed visit does not take edits', function () {
-    ap_reset();
+test('visits: الإغلاق مش حذف، والفحص المقفول مش بيتعدل، والإضافة بتتسجل باسم كاتبها', function () {
+    vs_reset();
     $o = cl_owner('سلمى فؤاد', '01005556677');
     $p = cl_patient($o, 'بسبوسة');
     $appt = vs_appointment($o, $p);
 
     $admin = cl_login();
-    $t = $admin->token('/visits/new?appointment_id=' . $appt);
-    $admin->post('/visits', vs_form(['_csrf' => $t, 'appointment_id' => (string)$appt]));
-    $row = TestEnv::$db->all('SELECT * FROM visits ORDER BY id DESC LIMIT 1')[0];
-    $id = (int)$row['id'];
-    $sealed = (string)$row['diagnosis_enc'];
+    $id = vs_complete($admin, $appt);
+    $sealed = (string)TestEnv::$db->value('SELECT diagnosis_enc FROM visits WHERE id = ?', [$id]);
 
-    $t = $admin->token('/visits/' . $id);
-    eq($admin->post('/visits/' . $id . '/close', ['_csrf' => $t])->status, 303);
-    $after = TestEnv::$db->all('SELECT status, closed_at FROM visits WHERE id = ?', [$id])[0];
-    eq((string)$after['status'], 'closed');
-    ok($after['closed_at'] !== null, 'closed_at is stamped');
+    // the wizard refuses a closed visit
+    $res = $admin->get('/visits/' . $id . '/wizard/1');
+    eq($res->status, 303, 'the wizard sends a closed visit back to its page');
 
-    // an edit attempt now changes nothing
-    $t = $admin->token('/visits/' . $id);
-    $admin->post('/visits/' . $id, vs_form(['_csrf' => $t, 'diagnosis' => 'حاجة تانية خالص']));
+    // the text is untouched
     eq((string)TestEnv::$db->value('SELECT diagnosis_enc FROM visits WHERE id = ?', [$id]), $sealed,
         'the sealed diagnosis is untouched after closing');
 
-    // and the record is still there, not deleted
-    eq((int)TestEnv::$db->value('SELECT COUNT(*) FROM visits WHERE id = ?', [$id]), 1);
+    // an addendum is appended, and the original stays as it is
+    $t = $admin->token('/visits/' . $id);
+    eq($admin->post('/visits/' . $id . '/addenda', ['_csrf' => $t, 'note' => 'الحيوان اتحسن بعد يومين'])->status, 303);
+    $add = TestEnv::$db->all('SELECT note_enc, created_by FROM visit_addenda WHERE visit_id = ?', [$id]);
+    eq(count($add), 1, 'the addendum is stored');
+    ok(str_starts_with((string)$add[0]['note_enc'], 'v1:'), 'and sealed like the rest of the clinical text');
+    eq((string)TestEnv::$db->value('SELECT diagnosis_enc FROM visits WHERE id = ?', [$id]), $sealed, 'the original is unchanged');
+    has($admin->get('/visits/' . $id)->body, 'الحيوان اتحسن بعد يومين', 'the addendum shows on the page');
+    eq((int)TestEnv::$db->value('SELECT COUNT(*) FROM visits WHERE id = ?', [$id]), 1, 'the visit is still there, not deleted');
 });
 
-test('visits: one visit per appointment, and a bad weight or date changes nothing', function () {
-    ap_reset();
+test('visits: موعد واحد = فحص واحد، والرجوع للموعد بيفتح نفس المسودة', function () {
+    vs_reset();
     $o = cl_owner('سلمى فؤاد', '01005556677');
     $p = cl_patient($o, 'بسبوسة');
     $appt = vs_appointment($o, $p);
 
     $admin = cl_login();
-    $t = $admin->token('/visits/new?appointment_id=' . $appt);
-    $admin->post('/visits', vs_form(['_csrf' => $t, 'appointment_id' => (string)$appt]));
-    eq((int)TestEnv::$db->value('SELECT COUNT(*) FROM visits'), 1);
-
-    // opening the same appointment again goes to the visit that already exists
-    $again = $admin->get('/visits/new?appointment_id=' . $appt);
-    eq($again->status, 303, 'no second form for the same appointment');
-
-    // a second POST does not make a second visit either
-    $firstId = (int)TestEnv::$db->value('SELECT id FROM visits ORDER BY id DESC LIMIT 1');
-    $t = $admin->token('/visits/' . $firstId);
-    $admin->post('/visits', vs_form(['_csrf' => $t, 'appointment_id' => (string)$appt]));
+    $id = vs_start($admin, $appt);
+    eq(vs_start($admin, $appt), $id, 'the same appointment opens the same draft, not a second one');
     eq((int)TestEnv::$db->value('SELECT COUNT(*) FROM visits'), 1, 'still one visit');
 
-    // bad weight: refused, nothing written
-    $appt2 = vs_appointment($o, $p, '10:30');
-    $t = $admin->token('/visits/new?appointment_id=' . $appt2);
-    $admin->post('/visits', vs_form(['_csrf' => $t, 'appointment_id' => (string)$appt2, 'weight_g' => 'abc']));
-    eq((int)TestEnv::$db->value('SELECT COUNT(*) FROM visits'), 1, 'a bad weight writes nothing');
-
-    // empty clinical text: refused too
-    $t = $admin->token('/visits/new?appointment_id=' . $appt2);
-    $admin->post('/visits', ['_csrf' => $t, 'appointment_id' => (string)$appt2, 'weight_g' => '',
-        'follow_up_on' => '', 'complaint' => '', 'exam' => '', 'diagnosis' => '', 'treatment' => '', 'notes' => '']);
-    eq((int)TestEnv::$db->value('SELECT COUNT(*) FROM visits'), 1, 'an empty visit writes nothing');
-});
-
-
-test('visits: a doctor sees his own examinations only, while admin and manager see every doctor', function () {
-    us_reset(); // also clears the login rate limiter, this test logs in as three different accounts
-    ap_reset();
-    $o = cl_owner('سلمى فؤاد', '01005556677');
-    $p = cl_patient($o, 'بسبوسة');
-    $vet2 = (int)TestEnv::$db->value("SELECT id FROM users WHERE clinic_id = ? AND username = 'vet2'", [cl_cid()]);
-    if ($vet2 === 0) {
-        $vet2 = TestEnv::user('vet2', 'veterinarian', 'د. سامي', 'Vet-pass-12345');
-    }
-
-    $appt = vs_appointment($o, $p);
-    $admin = cl_login();
-    $t = $admin->token('/visits/new?appointment_id=' . $appt);
-    $admin->post('/visits', vs_form(['_csrf' => $t, 'appointment_id' => (string)$appt]));
-    $id = (int)TestEnv::$db->value('SELECT id FROM visits ORDER BY id DESC LIMIT 1');
-
-    has($admin->get('/visits/' . $id)->body, 'التهاب معوي بسيط', 'admin reads every doctor');
-
-    $other = us_login('vet2', 'Vet-pass-12345');
-    $page = $other->get('/visits/' . $id);
-    eq($page->status, 200, 'the visit page opens');
-    lacks($page->body, 'التهاب معوي بسيط', 'but another doctor diagnosis is not there');
-    lacks($page->body, 'محلول معالجة جفاف', 'nor his treatment');
-    eq($other->get('/visits/' . $id . '/edit')->status, 404, 'and he cannot open the edit form');
-    $t = $other->token('/clients');
-    eq($other->post('/visits/' . $id . '/close', ['_csrf' => $t])->status, 404, 'nor close it');
-
-    $appt2 = vs_appointment($o, $p, '11:30');
-    TestEnv::$db->run('UPDATE appointments SET vet_user_id = ? WHERE id = ?', [$vet2, $appt2]);
-    $t = $other->token('/visits/new?appointment_id=' . $appt2);
-    eq($other->post('/visits', vs_form(['_csrf' => $t, 'appointment_id' => (string)$appt2]))->status, 303);
-    $mine = (int)TestEnv::$db->value('SELECT id FROM visits ORDER BY id DESC LIMIT 1');
-    has($other->get('/visits/' . $mine)->body, 'التهاب معوي بسيط', 'his own text is readable');
-});
-
-test('visits: an appointment with no animal on it cannot open a visit', function () {
-    ap_reset();
-    $o = cl_owner('سلمى فؤاد', '01005556677');
-    $appt = (int)TestEnv::$db->insert('appointments', [
+    // an appointment with no animal cannot start a visit
+    $appt2 = (int)TestEnv::$db->insert('appointments', [
         'clinic_id' => cl_cid(), 'owner_id' => $o, 'patient_id' => null,
         'vet_user_id' => ap_vet_id(), 'starts_at' => ap_local(ap_today(), '13:00'),
         'duration_min' => 15, 'reason' => 'استشارة سريعة', 'status' => 'booked',
     ]);
+    eq($admin->get('/visits/new?appointment_id=' . $appt2)->status, 303, 'it goes back to the appointments');
+    eq((int)TestEnv::$db->value('SELECT COUNT(*) FROM visits'), 1, 'and writes nothing');
+});
+
+test('visits: إغلاق الفحص بيحوّل الموعد لـ «خلص»', function () {
+    vs_reset();
+    $o = cl_owner('سلمى فؤاد', '01005556677');
+    $p = cl_patient($o, 'بسبوسة');
+    $appt = vs_appointment($o, $p);
 
     $admin = cl_login();
-    eq($admin->get('/visits/new?appointment_id=' . $appt)->status, 303, 'the form sends him back to the appointments');
-    $t = $admin->token('/clients');
-    eq($admin->post('/visits', vs_form(['_csrf' => $t, 'appointment_id' => (string)$appt]))->status, 404, 'a direct POST writes nothing');
-    eq((int)TestEnv::$db->value('SELECT COUNT(*) FROM visits WHERE appointment_id = ?', [$appt]), 0, 'no visit row was written');
+    $id = vs_start($admin, $appt);
+    eq((string)TestEnv::$db->value('SELECT status FROM appointments WHERE id = ?', [$appt]), 'arrived',
+        'starting the examination marks the appointment as arrived');
+    vs_step($admin, $id, 1, []);
+    vs_step($admin, $id, 2, ['complaint' => 'بياكل أقل']);
+    vs_step($admin, $id, 3, ['diagnosis' => 'نزلة معوية']);
+    vs_step($admin, $id, 4, []);
+    vs_step($admin, $id, 5, []);
+    vs_step($admin, $id, 6, []);
+    vs_step($admin, $id, 7, ['follow_up_on' => '']);
+    eq((string)TestEnv::$db->value('SELECT status FROM appointments WHERE id = ?', [$appt]), 'done',
+        'finishing the examination marks the appointment as done');
 });

@@ -1,0 +1,53 @@
+/* الروشتة A5: ستايل مستقل تمامًا عن مظهر الشاشة، عشان الورق يطلع أبيض في أي وضع (فاتح/غامق). */
+@font-face{font-family:'Noto Sans Arabic';font-style:normal;font-weight:100 900;font-display:swap;
+  src:url('fonts/noto-sans-arabic-arabic.woff2') format('woff2');
+  unicode-range:U+0600-06FF,U+0750-077F,U+0870-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC,U+1EE00-1EEFF;}
+@font-face{font-family:'Noto Sans Arabic';font-style:normal;font-weight:100 900;font-display:swap;
+  src:url('fonts/noto-sans-arabic-latin.woff2') format('woff2');
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+
+:root{color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#eef1f4}
+body.rx{font-family:'Noto Sans Arabic','Segoe UI',Tahoma,'DejaVu Sans',sans-serif;color:#111;font-size:10.5pt;line-height:1.5}
+
+.rx-toolbar{display:flex;gap:10px;align-items:center;justify-content:center;padding:12px;font-size:12px;color:#33404d}
+.rx-go{font:inherit;font-size:13px;padding:7px 16px;border:1px solid #0f766e;background:#0f766e;color:#fff;border-radius:8px;cursor:pointer}
+
+.rxsheet{width:148mm;min-height:210mm;margin:0 auto 18px;padding:8mm;background:#fff;box-shadow:0 3px 16px rgba(15,23,42,.18);display:flex;flex-direction:column}
+
+.rxhead{display:flex;align-items:flex-start;justify-content:space-between;gap:6mm;padding-bottom:3mm;border-bottom:1.2pt solid #111}
+.rxclinic{font-size:15pt;font-weight:700;line-height:1.25}
+.rxlogo{max-height:14mm;max-width:62mm;display:block}
+.rxdoc{font-size:10.5pt;color:#222;margin-top:1.5mm}
+.rxdate{font-size:9.5pt;color:#333;white-space:nowrap}
+
+.rxpatient{padding:3mm 0;border-bottom:.6pt solid #999;display:grid;gap:1.5mm}
+.rxrow{display:flex;gap:2mm;align-items:baseline;flex-wrap:wrap}
+.rxrow .k{color:#555;font-size:9pt;min-width:14mm}
+.rxrow .v{font-weight:700}
+.rxmeta,.rxphone{color:#333;font-size:9.5pt}
+
+.rxdx{border:1pt solid #111;border-radius:2mm;padding:3mm;margin:3mm 0;min-height:20mm}
+.rxlabel{font-size:9pt;color:#555;margin-bottom:1mm}
+.rxdxtext{font-size:11pt;font-weight:600;white-space:pre-wrap}
+
+.rxmeds{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:1mm}
+.rxmeds th,.rxmeds td{border:.6pt solid #666;padding:1.6mm 2mm;text-align:right;vertical-align:top;font-size:10pt;overflow-wrap:anywhere}
+.rxmeds th{background:#f2f4f6;font-size:9.5pt}
+.rxmeds .c-name{width:48%}
+.rxmeds .c-dose{width:26%}
+.rxmeds .c-note{width:26%;font-size:9pt;color:#333}
+.rxempty{text-align:center;color:#666}
+
+.rxfollow{margin-top:3mm;padding-top:2mm;border-top:.6pt solid #999;font-size:10.5pt}
+.rxfoot{margin-top:auto;padding-top:3mm;font-size:8.5pt;color:#666;text-align:left}
+
+@media print{
+  html,body{background:#fff}
+  .rx-toolbar{display:none}
+  .rxsheet{width:auto;min-height:calc(210mm - 16mm);margin:0;padding:0;box-shadow:none}
+  thead{display:table-header-group}
+  tr{page-break-inside:avoid}
+}
+@page{size:A5 portrait;margin:8mm}

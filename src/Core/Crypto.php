@@ -94,4 +94,36 @@ final class Crypto
         $plain = openssl_decrypt($ct, self::CIPHER, $this->key, OPENSSL_RAW_DATA, $iv, $tag);
         return $plain === false ? '' : $plain;
     }
+
+    /**
+     * Seals raw bytes — a file (أشعة/صورة/مستند) before it is written to storage/attachments.
+     * Same key, same format, binary safe; the returned string is what goes on disk.
+     */
+    public function sealBytes(string $bytes): string
+    {
+        $iv = random_bytes(self::IV);
+        $tag = '';
+        $ct = openssl_encrypt($bytes, self::CIPHER, $this->key, OPENSSL_RAW_DATA, $iv, $tag, '', self::TAG);
+        if ($ct === false) {
+            throw new RuntimeException('تشفير الملف فشل.');
+        }
+        return self::PREFIX . base64_encode($iv . $tag . $ct);
+    }
+
+    /** Reads a sealed file back. Null means the bytes are not readable with this key — never half a file. */
+    public function unsealBytes(string $sealed): ?string
+    {
+        if (!str_starts_with($sealed, self::PREFIX)) {
+            return null;
+        }
+        $bin = base64_decode(substr($sealed, strlen(self::PREFIX)), true);
+        if ($bin === false || strlen($bin) <= self::IV + self::TAG) {
+            return null;
+        }
+        $iv = substr($bin, 0, self::IV);
+        $tag = substr($bin, self::IV, self::TAG);
+        $ct = substr($bin, self::IV + self::TAG);
+        $plain = openssl_decrypt($ct, self::CIPHER, $this->key, OPENSSL_RAW_DATA, $iv, $tag);
+        return $plain === false ? null : $plain;
+    }
 }

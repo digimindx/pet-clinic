@@ -53,6 +53,23 @@ function appt_scope(): ?int
     return can('appointment.read_all') ? null : (int)(Context::$user['id'] ?? 0);
 }
 
+/**
+ * الفحوصات: الأدمن (visit.read_all) هو الوحيد اللي بيشوف فحوصات كل الأطباء.
+ * الطبيب بيشوف فحوصاته هو بس، حتى لو معاه visit.read_clinical.
+ * اللي معاه visit.read بس (الاستقبال) بيشوف إن فيه فحص وبياناته الأساسية، من غير أي نص طبي.
+ * بيرجع id الطبيب اللي الفلترة عليه، أو null لما المستخدم يشوف الكل.
+ */
+function visit_scope(): ?int
+{
+    if (can('visit.read_all')) {
+        return null;
+    }
+    if (can('visit.read_clinical')) {
+        return (int)(Context::$user['id'] ?? 0);
+    }
+    return null;
+}
+
 function csrf_field(): Html
 {
     $t = Context::$csrf?->token() ?? '';
@@ -69,6 +86,21 @@ function str_cut(string $s, int $n): string
 }
 
 /** "الجمعة 4 ديسمبر" from a DateTimeInterface already in the clinic's timezone. */
+/**
+ * تاريخ مخزّن كـ Y-m-d، بيتعرض بالشهر العربي. بيرجع النص زي ما هو لو القيمة مش تاريخ صالح.
+ */
+function ar_date_str(?string $ymd): string
+{
+    if ($ymd === null || trim($ymd) === '') {
+        return '—';
+    }
+    try {
+        return ar_date(new DateTimeImmutable(substr(trim($ymd), 0, 10)));
+    } catch (Throwable) {
+        return $ymd;
+    }
+}
+
 function ar_date(DateTimeInterface $d): string
 {
     $days = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
